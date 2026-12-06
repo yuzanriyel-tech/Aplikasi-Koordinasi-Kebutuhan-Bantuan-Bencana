@@ -1,13 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import 'data/auth_repository.dart';
+import 'data/distribution_repository.dart';
+import 'data/item_repository.dart';
+import 'data/penerimaan_repository.dart';
+import 'data/sync_log_repository.dart';
 import 'routes/app_routes.dart';
+import 'services/notification_service.dart';
 import 'state/app_state.dart';
-import 'theme/app_colors.dart';
+import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  AppState.instance.startMonitoring(); // pantau jaringan sungguhan (FR-16)
+  await Future.wait([
+    AuthRepository.instance.init(),
+    ItemRepository.instance.init(),
+    PenerimaanRepository.instance.init(),
+    DistributionRepository.instance.init(),
+    SyncLogRepository.instance.init(),
+  ]);
   runApp(const PoskoSyncApp());
+  unawaited(NotificationService.instance.init());
+  unawaited(
+      AppState.instance.startMonitoring()); // pantau jaringan sungguhan (FR-16)
 }
 
 class PoskoSyncApp extends StatelessWidget {
@@ -20,19 +37,15 @@ class PoskoSyncApp extends StatelessWidget {
     return MaterialApp(
       title: 'PoskoSync',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: AppColors.surface,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.primary,
-          primary: AppColors.primary,
-        ),
-        snackBarTheme: const SnackBarThemeData(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.ink,
-        ),
-      ),
+      theme: appTheme,
       initialRoute: initialRoute,
+      onGenerateInitialRoutes: (routeName) {
+        final settings = RouteSettings(name: routeName);
+        return [
+          AppRoutes.onGenerateRoute(settings) ??
+              AppRoutes.onUnknownRoute(settings),
+        ];
+      },
       onGenerateRoute: AppRoutes.onGenerateRoute,
       onUnknownRoute: AppRoutes.onUnknownRoute,
     );

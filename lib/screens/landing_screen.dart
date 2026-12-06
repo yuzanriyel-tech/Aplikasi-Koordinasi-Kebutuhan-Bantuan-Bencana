@@ -3,11 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../routes/app_routes.dart';
-import '../theme/app_colors.dart';
-import '../theme/app_text_styles.dart';
-import '../widgets/posko_widgets.dart';
 
-/// Halaman pembuka: logo, indikator memuat, lalu otomatis ke Login.
+/// Halaman pembuka (Splash): latar gambar oranye abstrak, logo transparan tanpa kotak putih, judul & tagline.
 class LandingScreen extends StatefulWidget {
   const LandingScreen({super.key});
 
@@ -17,13 +14,41 @@ class LandingScreen extends StatefulWidget {
 
 class _LandingScreenState extends State<LandingScreen> {
   Timer? _timer;
+  bool _precached = false;
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 2500), () {
-      if (mounted) Navigator.pushReplacementNamed(context, AppRoutes.login);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      _timer = Timer(const Duration(milliseconds: 1500), _goLogin);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precached) return;
+    _precached = true;
+    final width = MediaQuery.sizeOf(context).width;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (width * dpr).round().clamp(360, 1440);
+    unawaited(
+      precacheImage(
+        ResizeImage(
+          const AssetImage('assets/images/auth_bg.jpg'),
+          width: cacheWidth,
+        ),
+        context,
+      ).catchError((_) {}),
+    );
+  }
+
+  void _goLogin() {
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      Navigator.pushReplacementNamed(context, AppRoutes.login);
+    }
   }
 
   @override
@@ -35,29 +60,72 @@ class _LandingScreenState extends State<LandingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Column(
+      body: GestureDetector(
+        onTap: _goLogin,
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            const Spacer(flex: 3),
-            const PoskoLogo(),
-            const SizedBox(height: 40),
-            const SizedBox(
-              width: 40,
-              height: 40,
-              child: CircularProgressIndicator(
-                strokeWidth: 4,
-                color: AppColors.amber,
-                backgroundColor: AppColors.primaryTint,
+            Image.asset(
+              'assets/images/splash_bg.jpg',
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFFF9873A),
+                      Color(0xFFF26A0D),
+                      Color(0xFFE65100),
+                    ],
+                  ),
+                ),
               ),
             ),
-            const Spacer(flex: 3),
-            const Text('PoskoSync', style: AppTextStyles.sectionTitle),
-            const SizedBox(height: 8),
-            const Text(
-              'Pusat Informasi Kebutuhan Bencana',
-              style: TextStyle(fontSize: 16, color: Colors.black),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Spacer(flex: 3),
+                    Image.asset(
+                      'assets/images/logo_transparent.png',
+                      width: 136,
+                      height: 136,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.festival,
+                        size: 96,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'PoskoSync',
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Koordinasi kebutuhan bantuan\nbencana, online maupun offline',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white.withValues(alpha: 0.94),
+                        height: 1.45,
+                      ),
+                    ),
+                    const Spacer(flex: 3),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 40),
           ],
         ),
       ),

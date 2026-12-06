@@ -1,7 +1,15 @@
-
 import 'package:flutter/material.dart';
+
+import '../data/item_repository.dart';
 import '../models/laporan_bantuan.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/posko_app_bar.dart';
+import '../widgets/posko_bottom_nav.dart';
+import '../widgets/posko_widgets.dart';
 import 'detail_laporan_screen.dart';
+import 'edit_keterangan_screen.dart';
 
 class RiwayatLaporanScreen extends StatefulWidget {
   final List<LaporanBantuan> laporan;
@@ -16,15 +24,11 @@ class RiwayatLaporanScreen extends StatefulWidget {
   });
 
   @override
-  State<RiwayatLaporanScreen> createState() =>
-      _RiwayatLaporanScreenState();
+  State<RiwayatLaporanScreen> createState() => _RiwayatLaporanScreenState();
 }
 
-class _RiwayatLaporanScreenState
-    extends State<RiwayatLaporanScreen> {
-  final TextEditingController _searchController =
-      TextEditingController();
-
+class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
+  final TextEditingController _searchController = TextEditingController();
   String _query = '';
 
   @override
@@ -33,38 +37,54 @@ class _RiwayatLaporanScreenState
     super.dispose();
   }
 
-  String _formatTanggal(DateTime date) {
-    const bulan = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
-    ];
-
-    final jam = date.hour.toString().padLeft(2, '0');
-    final menit = date.minute.toString().padLeft(2, '0');
-
-    return '${date.day} ${bulan[date.month - 1]} '
-        '${date.year}, $jam:$menit';
-  }
-
-  Color _warnaPrioritas(String prioritas) {
-    switch (prioritas.toLowerCase()) {
-      case 'tinggi':
-        return const Color(0xFFFFE5E1);
-      case 'sedang':
-        return const Color(0xFFFFF0C2);
-      default:
-        return const Color(0xFFE2F4E7);
-    }
-  }
-
   Color _warnaTeksPrioritas(String prioritas) {
     switch (prioritas.toLowerCase()) {
       case 'tinggi':
-        return const Color(0xFFC62828);
+        return AppColors.urgencyHighFg;
       case 'sedang':
-        return const Color(0xFF946200);
+        return AppColors.urgencyMidFg;
       default:
-        return const Color(0xFF267344);
+        return AppColors.urgencyLowFg;
+    }
+  }
+
+  Future<void> _bukaEdit(LaporanBantuan item) async {
+    final hasil = await Navigator.push<LaporanBantuan>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditKeteranganScreen(laporan: item),
+      ),
+    );
+    if (hasil != null && mounted) {
+      widget.onUpdate(hasil);
+      setState(() {});
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Laporan diperbarui')),
+        );
+    }
+  }
+
+  Future<void> _bukaDetail(LaporanBantuan item) async {
+    final dihapus = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DetailLaporanScreen(
+          laporan: item,
+          onUpdate: widget.onUpdate,
+          onDelete: widget.onDelete,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {});
+    if (dihapus == true) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Laporan berhasil dihapus')),
+        );
     }
   }
 
@@ -72,52 +92,44 @@ class _RiwayatLaporanScreenState
   Widget build(BuildContext context) {
     final hasil = widget.laporan.where((item) {
       final query = _query.toLowerCase();
-
       return item.namaKebutuhan.toLowerCase().contains(query) ||
           item.keterangan.toLowerCase().contains(query) ||
           item.dibuatOleh.toLowerCase().contains(query);
     }).toList()
-      ..sort(
-        (a, b) => b.terakhirDiperbarui.compareTo(
-          a.terakhirDiperbarui,
-        ),
-      );
+      ..sort((a, b) => b.terakhirDiperbarui.compareTo(a.terakhirDiperbarui));
+
+    final pendingCount = ItemRepository.instance.pendingCount;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Riwayat Laporan',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-      ),
+      appBar: const PoskoAppBar(title: 'Laporan'),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.screenPadding,
+            10,
+            AppDimens.screenPadding,
+            24,
+          ),
           children: [
-            const Text(
-              'Daftar laporan kebutuhan bantuan yang telah dibuat '
-              'atau disinkronkan.',
-              style: TextStyle(
-                color: Color(0xFF77716C),
-                height: 1.4,
-              ),
+            PoskoBanner(
+              icon: Icons.receipt_long_outlined,
+              title: '${widget.laporan.length} laporan terkirim',
+              subtitle: pendingCount > 0
+                  ? '$pendingCount masih menunggu di antrean'
+                  : 'Semua kebutuhan sudah tersinkron',
             ),
-            const SizedBox(height: 18),
-
-            // Search laporan
+            const SizedBox(height: 14),
             TextField(
               controller: _searchController,
-              onChanged: (value) {
-                setState(() => _query = value.trim());
-              },
-              decoration: InputDecoration(
+              style: AppTextStyles.input,
+              onChanged: (value) => setState(() => _query = value.trim()),
+              decoration: poskoInputDecoration(
                 hintText: 'Cari nama kebutuhan atau keterangan...',
-                prefixIcon: const Icon(Icons.search),
                 suffixIcon: _query.isEmpty
-                    ? null
+                    ? const Icon(Icons.search, size: 22, color: AppColors.muted)
                     : IconButton(
                         tooltip: 'Hapus pencarian',
-                        icon: const Icon(Icons.close),
+                        icon: const Icon(Icons.close, size: 20),
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _query = '');
@@ -126,274 +138,135 @@ class _RiwayatLaporanScreenState
               ),
             ),
             const SizedBox(height: 16),
-
-            // Total laporan
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFFFFF0E4),
-                    Color(0xFFFFE4CE),
-                  ],
-                ),
+            const Text(
+              'Riwayat laporan',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.description_outlined,
-                      color: Color(0xFFE86B18),
-                      size: 28,
-                    ),
+            ),
+            const SizedBox(height: 10),
+            if (hasil.isEmpty)
+              const PoskoBanner(
+                icon: Icons.check_circle_outline_rounded,
+                title: 'Belum ada laporan',
+                subtitle: 'Kebutuhan yang sudah terkirim muncul di sini',
+                tinted: true,
+              )
+            else
+              for (final item in hasil)
+                _buildReportCard(item),
+          ],
+        ),
+      ),
+      bottomNavigationBar: const PoskoBottomNav(currentIndex: 4),
+    );
+  }
+
+  Widget _buildReportCard(LaporanBantuan item) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.cardRadius),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppDimens.cardRadius),
+          onTap: () => _bukaDetail(item),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const SizedBox(width: 12),
-                  Column(
+                  child: const Icon(
+                    Icons.inventory_2_outlined,
+                    color: AppColors.primary,
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Total laporan',
-                        style: TextStyle(
-                          color: Color(0xFF7B6D62),
-                        ),
-                      ),
                       Text(
-                        '${widget.laporan.length} laporan',
-                        style: const TextStyle(
-                          color: Color(0xFFC6530A),
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
+                        item.namaKebutuhan,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.cardTitle,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.keterangan.trim().isNotEmpty
+                            ? '${item.jumlah} · ${item.keterangan}'
+                            : item.jumlah,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.cardQuantity,
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_outline_rounded,
+                            size: 15,
+                            color: AppColors.muted,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              'Terkirim · ${item.dibuatOleh}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryTint,
+                          borderRadius:
+                              BorderRadius.circular(AppDimens.chipRadius),
+                        ),
+                        child: Text(
+                          'Urgensi ${item.prioritas.toLowerCase()}',
+                          style: TextStyle(
+                            color: _warnaTeksPrioritas(item.prioritas),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                PoskoActionCircle(
+                  icon: Icons.edit_outlined,
+                  tooltip: 'Edit Laporan',
+                  onTap: () => _bukaEdit(item),
+                ),
+              ],
             ),
-            const SizedBox(height: 18),
-
-            if (hasil.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 50),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.search_off,
-                      size: 52,
-                      color: Color(0xFFB9B0A8),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Laporan tidak ditemukan',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Coba kata kunci lain.',
-                      style: TextStyle(color: Colors.grey.shade600),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ...hasil.map(
-                (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () async {
-                        final messenger =
-                            ScaffoldMessenger.of(context);
-
-                        final dihapus = await Navigator.push<bool>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => DetailLaporanScreen(
-                              laporan: item,
-                              onUpdate: widget.onUpdate,
-                              onDelete: widget.onDelete,
-                            ),
-                          ),
-                        );
-
-                        if (!mounted) return;
-
-                        setState(() {});
-
-                        if (dihapus == true) {
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Laporan berhasil dihapus.',
-                              ),
-                              backgroundColor: Color(0xFF25834B),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: const Color(0xFFF0E9E3),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: 54,
-                                  height: 54,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFEFE3),
-                                    borderRadius:
-                                        BorderRadius.circular(14),
-                                  ),
-                                  child: const Icon(
-                                    Icons.inventory_2_outlined,
-                                    color: Color(0xFFE86B18),
-                                    size: 28,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.namaKebutuhan,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 16,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      Container(
-                                        padding:
-                                            const EdgeInsets.symmetric(
-                                          horizontal: 9,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: _warnaPrioritas(
-                                            item.prioritas,
-                                          ),
-                                          borderRadius:
-                                              BorderRadius.circular(30),
-                                        ),
-                                        child: Text(
-                                          'Prioritas ${item.prioritas.toLowerCase()}',
-                                          style: TextStyle(
-                                            color: _warnaTeksPrioritas(
-                                              item.prioritas,
-                                            ),
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  color: Color(0xFF938A82),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Jumlah: ${item.jumlah}',
-                              style: const TextStyle(
-                                color: Color(0xFF5F5A55),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.keterangan,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF77716C),
-                                height: 1.35,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.location_on,
-                                  size: 17,
-                                  color: Color(0xFFE86B18),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    item.latitude == null ||
-                                            item.longitude == null
-                                        ? 'Koordinat belum tersedia'
-                                        : '${item.latitude!.toStringAsFixed(4)}, '
-                                            '${item.longitude!.toStringAsFixed(4)}',
-                                    style: const TextStyle(
-                                      color: Color(0xFF77716C),
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  _formatTanggal(
-                                    item.terakhirDiperbarui,
-                                  ),
-                                  style: const TextStyle(
-                                    color: Color(0xFF8B837C),
-                                    fontSize: 10,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Dibuat oleh ${item.dibuatOleh}',
-                              style: const TextStyle(
-                                color: Color(0xFF9A9188),
-                                fontSize: 11,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Align(
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                'Lihat detail →',
-                                style: TextStyle(
-                                  color: Color(0xFFC6530A),
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );

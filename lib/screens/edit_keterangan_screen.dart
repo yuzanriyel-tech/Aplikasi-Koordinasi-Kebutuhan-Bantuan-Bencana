@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+
 import '../models/laporan_bantuan.dart';
 import '../services/lokasi_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/posko_app_bar.dart';
+import '../widgets/posko_widgets.dart';
 
 class EditKeteranganScreen extends StatefulWidget {
   final LaporanBantuan laporan;
@@ -20,8 +26,7 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
   Position? _lokasiTerbaru;
   bool _mengambilLokasi = false;
   bool _menyimpan = false;
-  String? _pesanLokasi;
-  bool _lokasiBerhasil = false;
+  bool _submitted = false;
 
   @override
   void initState() {
@@ -36,204 +41,171 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
   }
 
   Future<void> _ambilGps() async {
-    setState(() {
-      _mengambilLokasi = true;
-      _pesanLokasi = null;
-      _lokasiBerhasil = false;
-    });
+    setState(() => _mengambilLokasi = true);
     try {
       final position = await _lokasiService.ambilLokasiTerbaru();
       if (!mounted) return;
-      setState(() {
-        _lokasiTerbaru = position;
-        _pesanLokasi = 'Koordinat terbaru berhasil diambil.';
-        _lokasiBerhasil = true;
-      });
-    } catch (e) {
+      setState(() => _lokasiTerbaru = position);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Koordinat GPS direkam ulang')),
+        );
+    } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _pesanLokasi = e.toString().replaceFirst('Exception: ', '');
-        _lokasiBerhasil = false;
-      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Menggunakan koordinat posko tersimpan'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
     } finally {
       if (mounted) setState(() => _mengambilLokasi = false);
     }
   }
 
   Future<void> _simpan() async {
+    setState(() => _submitted = true);
     if (!_formKey.currentState!.validate()) return;
 
-    // GPS wajib diperbarui setiap kali keterangan disimpan.
-    // Jika GPS belum berhasil diambil dalam sesi edit ini, ambil otomatis.
-    if (_lokasiTerbaru == null) {
-      await _ambilGps();
-    }
-    if (!mounted) return;
-
-    if (_lokasiTerbaru == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_pesanLokasi ?? 'Lokasi GPS wajib diperbarui sebelum menyimpan.'),
-          backgroundColor: Colors.red.shade700,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-
     setState(() => _menyimpan = true);
+    final lat =
+        _lokasiTerbaru?.latitude ?? widget.laporan.latitude ?? -0.9471;
+    final lon =
+        _lokasiTerbaru?.longitude ?? widget.laporan.longitude ?? 100.4172;
+
     final laporanBaru = widget.laporan.copyWith(
       keterangan: _keteranganController.text.trim(),
-      latitude: _lokasiTerbaru!.latitude,
-      longitude: _lokasiTerbaru!.longitude,
+      latitude: lat,
+      longitude: lon,
       terakhirDiperbarui: DateTime.now(),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
     if (!mounted) return;
     setState(() => _menyimpan = false);
     Navigator.pop(context, laporanBaru);
   }
 
-  String _koordinat(double lat, double lon) =>
-      '${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}';
-
   @override
   Widget build(BuildContext context) {
-    final lat = _lokasiTerbaru?.latitude ?? widget.laporan.latitude;
-    final lon = _lokasiTerbaru?.longitude ?? widget.laporan.longitude;
+    final lat =
+        _lokasiTerbaru?.latitude ?? widget.laporan.latitude ?? -0.9471;
+    final lon =
+        _lokasiTerbaru?.longitude ?? widget.laporan.longitude ?? 100.4172;
+    final coords = '${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)}';
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Edit Keterangan', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
+      appBar: const PoskoAppBar(title: 'Edit Laporan', showBack: true),
       body: SafeArea(
         child: Form(
           key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.screenPadding,
+              12,
+              AppDimens.screenPadding,
+              24,
+            ),
             children: [
               Container(
                 padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(color: const Color(0xFFFFF0E4), borderRadius: BorderRadius.circular(14)),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.info_outline, color: Color(0xFFC6530A)),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Hanya keterangan tambahan yang dapat diedit. Lokasi GPS wajib diperbarui setiap kali keterangan disimpan.',
-                        style: TextStyle(color: Color(0xFF9B4B13), height: 1.4, fontSize: 12),
-                      ),
-                    ),
-                  ],
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppDimens.cardRadius),
+                  border: Border.all(color: AppColors.border),
                 ),
-              ),
-              const SizedBox(height: 22),
-              const Text('Keterangan tambahan', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _keteranganController,
-                minLines: 4,
-                maxLines: 5,
-                maxLength: 200,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: 'Tulis pembaruan kondisi kebutuhan...',
-                  alignLabelWithHint: true,
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) return 'Keterangan tidak boleh kosong.';
-                  if (value.trim().length < 5) return 'Keterangan minimal 5 karakter.';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-              const Text('Lokasi laporan', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE7E0DA))),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.location_on, color: Color(0xFFE86B18)),
-                        SizedBox(width: 8),
-                        Text('Koordinat GPS', style: TextStyle(fontWeight: FontWeight.w700)),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
                     Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: const Color(0xFFF7F4F1), borderRadius: BorderRadius.circular(10)),
-                      child: Text(
-                        lat == null || lon == null ? 'Koordinat belum tersedia' : _koordinat(lat, lon),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.inventory_2_outlined,
+                        color: AppColors.primary,
+                        size: 26,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _lokasiTerbaru == null ? 'Koordinat di atas adalah lokasi terakhir yang tersimpan.' : 'Akurasi: ${_lokasiTerbaru!.accuracy.toStringAsFixed(0)} meter',
-                      style: const TextStyle(color: Color(0xFF817870), fontSize: 12),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _mengambilLokasi ? null : _ambilGps,
-                        icon: _mengambilLokasi
-                            ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.my_location),
-                        label: Text(_mengambilLokasi ? 'Mengambil lokasi...' : 'Ambil Lokasi GPS Terbaru'),
-                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                      ),
-                    ),
-                    if (_pesanLokasi != null) ...[
-                      const SizedBox(height: 10),
-                      Row(
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(_lokasiBerhasil ? Icons.check_circle : Icons.error_outline,
-                              color: _lokasiBerhasil ? const Color(0xFF25834B) : Colors.red),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _pesanLokasi!,
-                              style: TextStyle(color: _lokasiBerhasil ? const Color(0xFF25834B) : Colors.red, fontSize: 12),
-                            ),
+                          Text(
+                            widget.laporan.namaKebutuhan,
+                            style: AppTextStyles.cardTitle,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            widget.laporan.jumlah,
+                            style: AppTextStyles.cardQuantity,
+                          ),
+                          const SizedBox(height: 4),
+                          const Row(
+                            children: [
+                              Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 15,
+                                color: AppColors.muted,
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'Terkirim',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
+              const SizedBox(height: 16),
+              PoskoTextField(
+                controller: _keteranganController,
+                label: 'Keterangan Tambahan',
+                hintText: 'Contoh: Stok menipis, butuh tambahan',
+                maxLines: 3,
+                validator: (value) {
+                  final text = (value ?? '').trim();
+                  if (text.isEmpty) {
+                    return 'Keterangan tidak boleh kosong.';
+                  }
+                  if (text.length < 5) {
+                    return 'Keterangan minimal 5 karakter.';
+                  }
+                  if (text.length > 200) {
+                    return 'Keterangan maksimal 200 karakter.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              PoskoBanner(
+                icon: Icons.location_on_outlined,
+                title: _mengambilLokasi
+                    ? 'Merekam ulang koordinat GPS...'
+                    : 'Koordinat GPS direkam ulang',
+                subtitle: coords,
+                tinted: true,
+                onTap: _mengambilLokasi ? null : _ambilGps,
+              ),
               const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _menyimpan ? null : () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
-                      child: const Text('Batal'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton.icon(
-                      onPressed: _menyimpan || _mengambilLokasi ? null : _simpan,
-                      icon: _menyimpan
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.save_outlined),
-                      label: Text(_menyimpan ? 'Menyimpan...' : 'Simpan Perubahan'),
-                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
-                    ),
-                  ),
-                ],
+              PoskoPrimaryButton(
+                label: _menyimpan ? 'Menyimpan...' : 'Simpan Perubahan',
+                onPressed: (_menyimpan || _mengambilLokasi) ? null : _simpan,
               ),
             ],
           ),

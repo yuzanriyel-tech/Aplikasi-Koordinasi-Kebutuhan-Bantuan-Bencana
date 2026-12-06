@@ -9,15 +9,17 @@ class PoskoAppBar extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     required this.title,
     this.showBack = false,
+    this.onBack,
     this.actions,
   });
 
   final String title;
   final bool showBack;
+  final VoidCallback? onBack;
   final List<Widget>? actions;
 
   @override
-  Size get preferredSize => const Size.fromHeight(AppDimens.appBarHeight + 1);
+  Size get preferredSize => const Size.fromHeight(AppDimens.appBarHeight);
 
   @override
   Widget build(BuildContext context) {
@@ -31,20 +33,16 @@ class PoskoAppBar extends StatelessWidget implements PreferredSizeWidget {
       leading: showBack
           ? IconButton(
               tooltip: 'Kembali',
-              icon: const Icon(Icons.arrow_back, color: AppColors.ink),
-              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.arrow_back, color: AppColors.ink, size: 24),
+              onPressed: onBack ?? () => Navigator.maybePop(context),
             )
           : null,
       titleSpacing: showBack ? 0 : 20,
       title: Text(title, style: AppTextStyles.pageTitle),
       actions: [
         ...?actions,
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
       ],
-      bottom: const PreferredSize(
-        preferredSize: Size.fromHeight(1),
-        child: Divider(height: 1, thickness: 1, color: AppColors.border),
-      ),
     );
   }
 }

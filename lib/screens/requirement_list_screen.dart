@@ -21,7 +21,7 @@ enum _NeedFilter {
   final String label;
 }
 
-/// Daftar kebutuhan: filter, kartu kebutuhan, dan tombol tambah.
+/// Daftar kebutuhan: filter, kartu kebutuhan, tombol + Tambah, & bottom nav.
 class RequirementListScreen extends StatefulWidget {
   const RequirementListScreen({super.key});
 
@@ -33,7 +33,7 @@ class _RequirementListScreenState extends State<RequirementListScreen> {
   final _repository = ItemRepository();
   ViewStatus _status = ViewStatus.loading;
   String _errorMessage = '';
-  final bool _simulateError = false; // ubah ke true untuk menguji error state
+  final bool _simulateError = false;
   _NeedFilter _filter = _NeedFilter.all;
 
   @override
@@ -77,22 +77,29 @@ class _RequirementListScreenState extends State<RequirementListScreen> {
         actions: [ConnectionStatus()],
       ),
       body: SafeArea(child: _buildContent()),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => Navigator.pushNamed(context, AppRoutes.requirementInput),
-        backgroundColor: const Color.fromARGB(255, 223, 35, 113),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () =>
+            Navigator.pushNamed(context, AppRoutes.requirementInput),
+        backgroundColor: AppColors.primary,
         foregroundColor: AppColors.surface,
-        shape: const CircleBorder(),
+        elevation: 4,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         tooltip: 'Tambah kebutuhan',
-        child: const Icon(Icons.add, size: 34),
+        icon: const Icon(Icons.add, size: 22),
+        label: const Text(
+          'Tambah',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
       ),
-      bottomNavigationBar: const PoskoBottomNav(currentIndex: 0),
+      bottomNavigationBar: const PoskoBottomNav(currentIndex: 1),
     );
   }
 
   Widget _buildContent() {
     return switch (_status) {
       ViewStatus.loading => const LoadingView(),
-      ViewStatus.error => ErrorView(message: _errorMessage, onRetry: _loadItems),
+      ViewStatus.error =>
+        ErrorView(message: _errorMessage, onRetry: _loadItems),
       ViewStatus.success => _buildList(),
     };
   }
@@ -101,12 +108,17 @@ class _RequirementListScreenState extends State<RequirementListScreen> {
     return Column(
       children: [
         SizedBox(
-          height: AppDimens.filterHeight + 28,
+          height: AppDimens.filterHeight + 20,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.screenPadding,
+              8,
+              AppDimens.screenPadding,
+              8,
+            ),
             itemCount: _NeedFilter.values.length,
-            separatorBuilder: (context, _) => const SizedBox(width: 12),
+            separatorBuilder: (context, _) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
               final option = _NeedFilter.values[index];
               return _FilterPill(
@@ -126,7 +138,12 @@ class _RequirementListScreenState extends State<RequirementListScreen> {
                 return const EmptyView(message: 'Belum ada data kebutuhan.');
               }
               return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 96),
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimens.screenPadding,
+                  6,
+                  AppDimens.screenPadding,
+                  92,
+                ),
                 itemCount: items.length,
                 separatorBuilder: (context, _) => const SizedBox(height: 12),
                 itemBuilder: (context, index) {
@@ -155,7 +172,12 @@ class _RequirementListScreenState extends State<RequirementListScreen> {
 }
 
 class _FilterPill extends StatelessWidget {
-  const _FilterPill({required this.label, required this.selected, required this.onTap});
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -169,19 +191,18 @@ class _FilterPill extends StatelessWidget {
         onTap: onTap,
         child: Container(
           height: AppDimens.filterHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? const Color.fromARGB(255, 235, 66, 207) : AppColors.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: selected ? null : Border.all(color: AppColors.borderStrong),
+            color: selected ? AppColors.primary : AppColors.primaryTint,
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: selected ? AppColors.surface : AppColors.muted,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: selected ? AppColors.surface : AppColors.primaryDark,
             ),
           ),
         ),

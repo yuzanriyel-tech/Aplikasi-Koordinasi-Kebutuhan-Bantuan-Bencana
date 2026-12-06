@@ -10,6 +10,7 @@ class CatatanFormScreen extends StatefulWidget {
 class _CatatanFormScreenState extends State<CatatanFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _catatanController = TextEditingController();
+  bool _submitted = false;
   
   @override
   void dispose() {
@@ -18,9 +19,10 @@ class _CatatanFormScreenState extends State<CatatanFormScreen> {
   }
 
   void _simpan() {
+    setState(() => _submitted = true);
     final isValid = _formKey.currentState?.validate() ?? false;
-      if (!isValid) return;
-        Navigator.pop(context, _catatanController.text.trim());
+    if (!isValid) return;
+    Navigator.pop(context, _catatanController.text.trim());
   }
 
   @override
@@ -31,7 +33,9 @@ class _CatatanFormScreenState extends State<CatatanFormScreen> {
       padding: const EdgeInsets.all(16),
       child: Form(
       key: _formKey,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

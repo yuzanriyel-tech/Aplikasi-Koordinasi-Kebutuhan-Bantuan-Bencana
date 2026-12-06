@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../models/posko_location.dart';
+import '../services/location_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
-import '../widgets/map_image.dart';
 import '../widgets/posko_app_bar.dart';
+import '../widgets/posko_osm_map.dart';
 import '../widgets/posko_widgets.dart';
 
-/// Halaman Map: geser pin untuk menyesuaikan titik lokasi posko (FR-04).
-/// Mengembalikan [PoskoLocation] lewat Navigator.pop saat menekan Lanjut.
+enum _LocationSource { initial, picked, gps }
+
+/// Halaman Lokasi Posko: peta OpenStreetMap interaktif (ketuk/geser, zoom, & GPS via "Lokasi saya").
 class MapPickerScreen extends StatefulWidget {
   const MapPickerScreen({super.key, this.initial = PoskoLocation.fallback});
   final PoskoLocation initial;
@@ -18,75 +22,171 @@ class MapPickerScreen extends StatefulWidget {
 }
 
 class _MapPickerScreenState extends State<MapPickerScreen> {
-  // Posisi pin dalam pecahan lebar/tinggi peta (0..1). Titik awal = tengah.
-  double _fx = 0.5;
-  double _fy = 0.5;
+  final _mapController = MapController();
+  late LatLng _selected;
+  _LocationSource _source = _LocationSource.initial;
+  bool _locLoading = false;
 
-  // Selisih derajat dari tepi ke tepi peta pada gambar contoh.
-  static const double _span = 0.004;
+  @override
+  void initState() {
+    super.initState();
+    _selected = LatLng(widget.initial.latitude, widget.initial.longitude);
+  }
 
-  PoskoLocation get _location => PoskoLocation(
-        widget.initial.latitude - (_fy - 0.5) * _span,
-        widget.initial.longitude + (_fx - 0.5) * _span,
-      );
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  PoskoLocation get _location =>
+      PoskoLocation(_selected.latitude, _selected.longitude);
+
+  Future<void> _fetchMyLocation() async {
+    if (_locLoading) return;
+    setState(() => _locLoading = true);
+
+    final result = await LocationService.getCurrent();
+    if (!mounted) return;
+
+    setState(() => _locLoading = false);
+
+    if (result.hasLocation) {
+      final gpsPoint = LatLng(result.latitude!, result.longitude!);
+      setState(() {
+        _selected = gpsPoint;
+        _source = _LocationSource.gps;
+      });
+      _mapController.move(gpsPoint, 16);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Lokasi GPS terdeteksi'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+    } else {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              result.message ?? 'Gagal mendeteksi GPS. Ketuk peta untuk memilih manual.',
+            ),
+            backgroundColor: AppColors.danger,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+    }
+  }
+
+  void _onTapMap(LatLng point) {
+    setState(() {
+      _selected = point;
+      _source = _LocationSource.picked;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final coords =
+        '${_selected.latitude.toStringAsFixed(4)}, ${_selected.longitude.toStringAsFixed(4)}';
+
+    final statusTitle = switch (_source) {
+      _LocationSource.gps => 'Terdeteksi via GPS',
+      _LocationSource.picked => 'Lokasi dipilih di peta',
+      _LocationSource.initial => 'Koordinat awal posko',
+    };
+
     return Scaffold(
-      appBar: const PoskoAppBar(title: 'Atur lokasi posko', showBack: true),
+      appBar: const PoskoAppBar(title: 'Lokasi Posko', showBack: true),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(AppDimens.screenPadding),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.screenPadding,
+            8,
+            AppDimens.screenPadding,
+            20,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Lokasi awal diambil dari GPS. Geser atau ketuk peta untuk menyesuaikan titik posko.',
-                style: TextStyle(fontSize: 14, color: AppColors.text),
-              ),
-              const SizedBox(height: 16),
-              AspectRatio(
-                aspectRatio: 1,
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    void move(Offset point) {
-                      setState(() {
-                        _fx = (point.dx / box.maxWidth).clamp(0.0, 1.0).toDouble();
-                        _fy = (point.dy / box.maxHeight).clamp(0.0, 1.0).toDouble();
-                      });
-                    }
-
-                    return GestureDetector(
-                      onTapDown: (details) => move(details.localPosition),
-                      onPanUpdate: (details) => move(details.localPosition),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppDimens.fieldRadius),
-                        child: Stack(
-                          fit: StackFit.expand,
+              Expanded(
+                child: PoskoOsmMap(
+                  latitude: _selected.latitude,
+                  longitude: _selected.longitude,
+                  initialZoom: 15,
+                  mapController: _mapController,
+                  onTapLocation: _onTapMap,
+                  topRightOverlay: Material(
+                    color: AppColors.surface,
+                    elevation: 2,
+                    shadowColor: const Color(0x33000000),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      onTap: _locLoading ? null : _fetchMyLocation,
+                      borderRadius: BorderRadius.circular(14),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            const MapImage(),
-                            Positioned(
-                              left: _fx * box.maxWidth - 22,
-                              top: _fy * box.maxHeight - 44,
-                              child: const Icon(
-                                Icons.location_on,
-                                size: 44,
-                                color: AppColors.amber,
+                            if (_locLoading)
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.primaryDark,
+                                ),
+                              )
+                            else
+                              const Icon(
+                                Icons.my_location_rounded,
+                                size: 17,
+                                color: AppColors.primaryDark,
+                              ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _locLoading ? 'Mencari GPS...' : 'Lokasi saya',
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryDark,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Text(_location.label, style: const TextStyle(fontSize: 14, color: AppColors.text)),
-              const Spacer(),
+              const SizedBox(height: 14),
+              PoskoBanner(
+                icon: Icons.location_on_outlined,
+                title: statusTitle,
+                subtitle: '$coords · ketuk peta untuk memindahkan pin',
+                tinted: true,
+              ),
+              const SizedBox(height: 14),
               PoskoPrimaryButton(
-                label: 'Lanjut',
-                onPressed: () => Navigator.pop(context, _location),
+                label: 'Simpan Lokasi',
+                onPressed: () {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(
+                        content: Text('Lokasi disimpan'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  Navigator.pop(context, _location);
+                },
               ),
             ],
           ),

@@ -5,34 +5,51 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 
-
 class PoskoLogo extends StatelessWidget {
-  const PoskoLogo({super.key, this.size = 180, this.showName = true});
+  const PoskoLogo({
+    super.key,
+    this.size = 112,
+    this.showName = true,
+    this.inBadge = true,
+  });
+
   final double size;
   final bool showName;
+  final bool inBadge;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    final imgSize = inBadge ? size * 0.76 : size;
+    final image = ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.22),
+      child: Image.asset(
+        'assets/images/logo.png',
+        width: imgSize,
+        height: imgSize,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) =>
+            _LogoFallback(size: imgSize),
+      ),
+    );
+
+    if (!inBadge) return image;
+
+    return Container(
       width: size,
       height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(size / 9),
-            child: Image.asset(
-              'assets/images/logo.png',
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  _LogoFallback(size: size),
-            ),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(size * 0.28),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x44F26A0D),
+            blurRadius: 28,
+            offset: Offset(0, 12),
           ),
-        
         ],
       ),
+      child: image,
     );
   }
 }
@@ -46,7 +63,11 @@ class _LogoFallback extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: Icon(Icons.festival, size: size * 0.8, color: AppColors.primary),
+      child: Icon(
+        Icons.inventory_2_rounded,
+        size: size * 0.65,
+        color: AppColors.primary,
+      ),
     );
   }
 }
@@ -66,7 +87,10 @@ class PoskoFieldLabel extends StatelessWidget {
           if (optional)
             const TextSpan(
               text: ' (opsional)',
-              style: TextStyle(color: AppColors.optional),
+              style: TextStyle(
+                color: AppColors.optional,
+                fontWeight: FontWeight.w500,
+              ),
             ),
         ],
       ),
@@ -74,7 +98,11 @@ class PoskoFieldLabel extends StatelessWidget {
   }
 }
 
-InputDecoration poskoInputDecoration({String? hintText}) {
+InputDecoration poskoInputDecoration({
+  String? hintText,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+}) {
   OutlineInputBorder border(Color color, [double width = 1]) =>
       OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppDimens.fieldRadius),
@@ -84,17 +112,23 @@ InputDecoration poskoInputDecoration({String? hintText}) {
   return InputDecoration(
     hintText: hintText,
     hintStyle: AppTextStyles.hint,
+    prefixIcon: prefixIcon,
+    suffixIcon: suffixIcon,
     filled: true,
     fillColor: AppColors.surface,
     isDense: true,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
     constraints: const BoxConstraints(minHeight: AppDimens.fieldHeight),
     border: border(AppColors.border),
     enabledBorder: border(AppColors.border),
     focusedBorder: border(AppColors.primary, 1.5),
     errorBorder: border(AppColors.danger),
     focusedErrorBorder: border(AppColors.danger, 1.5),
-    errorStyle: const TextStyle(color: AppColors.danger, fontSize: 12),
+    errorStyle: const TextStyle(
+      color: AppColors.danger,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    ),
   );
 }
 
@@ -108,8 +142,10 @@ class PoskoTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.validator,
+    this.onChanged,
     this.maxLines = 1,
     this.textInputAction,
+    this.prefixIcon,
   });
 
   final TextEditingController controller;
@@ -119,8 +155,10 @@ class PoskoTextField extends StatelessWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
   final int maxLines;
   final TextInputAction? textInputAction;
+  final Widget? prefixIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -135,11 +173,15 @@ class PoskoTextField extends StatelessWidget {
           obscureText: obscureText,
           keyboardType: keyboardType,
           validator: validator,
+          onChanged: onChanged,
           minLines: lines,
           maxLines: lines,
           textInputAction: textInputAction,
           style: AppTextStyles.input,
-          decoration: poskoInputDecoration(hintText: hintText),
+          decoration: poskoInputDecoration(
+            hintText: hintText,
+            prefixIcon: prefixIcon,
+          ),
         ),
       ],
     );
@@ -147,7 +189,12 @@ class PoskoTextField extends StatelessWidget {
 }
 
 class PoskoPrimaryButton extends StatelessWidget {
-  const PoskoPrimaryButton({required this.label, required this.onPressed, super.key});
+  const PoskoPrimaryButton({
+    required this.label,
+    required this.onPressed,
+    super.key,
+  });
+
   final String label;
   final VoidCallback? onPressed;
 
@@ -160,14 +207,165 @@ class PoskoPrimaryButton extends StatelessWidget {
         onPressed: onPressed,
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.primary,
+          disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.45),
           foregroundColor: AppColors.surface,
+          disabledForegroundColor: AppColors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
           ),
+          elevation: 0,
         ),
         child: Text(label, style: AppTextStyles.button),
       ),
     );
+  }
+}
+
+class PoskoOutlinedButton extends StatelessWidget {
+  const PoskoOutlinedButton({
+    required this.label,
+    required this.onPressed,
+    super.key,
+    this.isDanger = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool isDanger;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isDanger ? AppColors.danger : AppColors.primary;
+    return SizedBox(
+      width: double.infinity,
+      height: AppDimens.buttonHeight,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: AppColors.surface,
+          foregroundColor: color,
+          side: BorderSide(color: color),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimens.buttonRadius),
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTextStyles.button.copyWith(color: color),
+        ),
+      ),
+    );
+  }
+}
+
+/// Banner bergaya prototipe (.bn / .bn.t)
+class PoskoBanner extends StatelessWidget {
+  const PoskoBanner({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.tinted = false,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool tinted;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = tinted ? AppColors.primaryTint : AppColors.primary;
+    final fg = tinted ? AppColors.primaryDark : AppColors.surface;
+    final subFg = tinted
+        ? AppColors.primaryDark.withValues(alpha: 0.85)
+        : Colors.white.withValues(alpha: 0.9);
+
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(AppDimens.panelRadius),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppDimens.panelRadius),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          child: Row(
+            children: [
+              Icon(icon, size: 28, color: fg),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: fg,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: subFg,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tombol aksi bulat (.ab pada prototipe)
+class PoskoActionCircle extends StatelessWidget {
+  const PoskoActionCircle({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+    this.isDanger = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? tooltip;
+  final bool isDanger;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = InkWell(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: Container(
+        width: 38,
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isDanger ? AppColors.dangerTint : AppColors.primaryTint,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(
+          icon,
+          size: 19,
+          color: isDanger ? AppColors.danger : AppColors.primary,
+        ),
+      ),
+    );
+
+    if (tooltip != null) {
+      return Tooltip(message: tooltip!, child: button);
+    }
+    return button;
   }
 }
 
@@ -181,6 +379,7 @@ class ConnectionStatus extends StatelessWidget {
       builder: (context, _) {
         final style = connectionStyle(AppState.instance.mode);
         return GestureDetector(
+          onTap: AppState.instance.toggleOnline,
           onLongPress: AppState.instance.toggleOnline,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -191,12 +390,12 @@ class ConnectionStatus extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(style.icon, size: 16, color: style.foreground),
+                Icon(style.icon, size: 17, color: style.foreground),
                 const SizedBox(width: 6),
                 Text(
                   style.label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: style.foreground,
                   ),
@@ -217,21 +416,21 @@ class ConnectionStatus extends StatelessWidget {
       return (
         background: AppColors.onlineBg,
         foreground: AppColors.onlineFg,
-        icon: Icons.cloud_done_outlined,
+        icon: Icons.wifi_rounded,
         label: 'Online',
       );
     case ConnectionMode.offline:
       return (
         background: AppColors.offlineBg,
         foreground: AppColors.offlineFg,
-        icon: Icons.wifi_off,
+        icon: Icons.wifi_off_rounded,
         label: 'Offline',
       );
     case ConnectionMode.waitingSync:
       return (
         background: AppColors.waitingBg,
         foreground: AppColors.waitingFg,
-        icon: Icons.sync,
+        icon: Icons.sync_rounded,
         label: 'Menunggu sinkronisasi',
       );
   }

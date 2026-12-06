@@ -1,0 +1,17 @@
+{
+  "name": "poskosync-backend",
+  "version": "1.0.0",
+  "description": "REST API mandiri PoskoSync (Node.js + Express + SQLite) untuk sinkronisasi offline-first anti-duplikat",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/api.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

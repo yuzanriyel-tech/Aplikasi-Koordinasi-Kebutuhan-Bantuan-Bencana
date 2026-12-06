@@ -1,8 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../data/auth_repository.dart';
 import '../data/item_repository.dart';
 import '../models/item.dart';
+import '../services/notification_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
@@ -12,8 +18,7 @@ import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
 
-/// Form kebutuhan. Tanpa [item] = Tambah kebutuhan (Requirement Input),
-/// dengan [item] = Edit kebutuhan (Requirement Edit).
+/// Form kebutuhan dengan kamera aktif untuk foto kondisi lapangan (Modul A — FR-06 s.d. FR-10).
 class RequirementFormScreen extends StatefulWidget {
   const RequirementFormScreen({super.key, this.item});
   final Item? item;
@@ -23,18 +28,47 @@ class RequirementFormScreen extends StatefulWidget {
 }
 
 class _RequirementFormScreenState extends State<RequirementFormScreen> {
+  static const _batasFotoBytes = 1024 * 1024; // NFR-13: maksimal 1 MB
+  static const _daftarSatuan = [
+    'kg',
+    'dus',
+    'botol',
+    'lembar',
+    'paket',
+    'unit',
+    'buah',
+    'pak',
+    'liter',
+    'kotak',
+    'helai',
+  ];
+
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _quantityController = TextEditingController();
-  final _unitController = TextEditingController();
   final _noteController = TextEditingController();
   final _repository = ItemRepository();
+  final _picker = ImagePicker();
 
+  String? _selectedUnit;
   Urgency? _urgency;
   bool _urgencyError = false;
+  bool _photoError = false;
+  bool _submitted = false;
   bool _hasPhoto = false;
+  String? _photoPath;
 
   bool get _isEdit => widget.item != null;
+
+  List<String> get _unitOptions {
+    final list = List<String>.of(_daftarSatuan);
+    if (_selectedUnit != null &&
+        _selectedUnit!.isNotEmpty &&
+        !list.contains(_selectedUnit)) {
+      list.insert(0, _selectedUnit!);
+    }
+    return list;
+  }
 
   @override
   void initState() {
@@ -43,10 +77,11 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
     if (item != null) {
       _titleController.text = item.title;
       _quantityController.text = '${item.quantity}';
-      _unitController.text = item.unit;
+      _selectedUnit = item.unit;
       _noteController.text = item.note;
       _urgency = item.urgency;
       _hasPhoto = item.hasPhoto;
+      _photoPath = item.photoPath;
     }
   }
 
@@ -54,75 +89,166 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
   void dispose() {
     _titleController.dispose();
     _quantityController.dispose();
-    _unitController.dispose();
     _noteController.dispose();
     super.dispose();
   }
 
-  void _save() {
-    final formValid = _formKey.currentState?.validate() ?? false;
-    setState(() => _urgencyError = _urgency == null);
-    if (!formValid || _urgency == null) return;
+  void _pesan(String teks) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(teks),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+  }
 
+  Future<void> _ambilFotoKamera() async {
+    try {
+      final hasil = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 60,
+        maxWidth: 1280,
+      );
+      if (hasil == null) return;
+
+      final dir = await getApplicationDocumentsDirectory();
+      final tujuan =
+          '${dir.path}/kebutuhan_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final file = await File(hasil.path).copy(tujuan);
+
+      if (await file.length() > _batasFotoBytes) {
+        await file.delete();
+        if (!mounted) return;
+        _pesan('Foto terlalu besar (>1 MB), coba ambil ulang.');
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _photoPath = file.path;
+        _hasPhoto = true;
+        _photoError = false;
+      });
+    } on PlatformException {
+      if (!mounted) return;
+      _pesan(
+        'Kamera tidak dapat dibuka (izin ditolak atau perangkat tidak mendukung kamera).',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _pesan('Gagal mengambil foto dari kamera, coba lagi.');
+    }
+  }
+
+  void _hapusFoto() {
+    setState(() {
+      _photoPath = null;
+      _hasPhoto = false;
+      if (_submitted) _photoError = true;
+    });
+  }
+
+  Future<void> _save() async {
+    final hasValidPhoto = _hasPhoto || _photoPath != null;
+    setState(() {
+      _submitted = true;
+      _urgencyError = _urgency == null;
+      _photoError = !hasValidPhoto;
+    });
+    final formValid = _formKey.currentState?.validate() ?? false;
+    if (!formValid || _urgency == null || _selectedUnit == null || !hasValidPhoto) {
+      return;
+    }
+
+    final title = _titleController.text.trim();
     final quantity = int.parse(_quantityController.text.trim());
+    final unit = _selectedUnit!;
     final existing = widget.item;
+    final online = AppState.instance.isOnline;
+
     if (existing == null) {
       final location = AuthRepository.instance.currentLocation;
+      final poskoName = AuthRepository.instance.currentPoskoName ?? 'Posko Demo';
       _repository.add(
         Item(
           id: _repository.nextId(),
-          title: _titleController.text.trim(),
+          title: title,
           quantity: quantity,
-          unit: _unitController.text.trim(),
+          unit: unit,
           urgency: _urgency!,
           note: _noteController.text.trim(),
-          hasPhoto: _hasPhoto,
+          hasPhoto: _hasPhoto || _photoPath != null,
+          photoPath: _photoPath,
           latitude: location.latitude,
           longitude: location.longitude,
           createdAt: DateTime.now(),
+          syncStatus: SyncStatus.pending,
+          poskoName: poskoName,
         ),
       );
     } else {
       _repository.update(
         existing.copyWith(
-          title: _titleController.text.trim(),
+          title: title,
           quantity: quantity,
-          unit: _unitController.text.trim(),
+          unit: unit,
           urgency: _urgency,
           note: _noteController.text.trim(),
-          hasPhoto: _hasPhoto,
+          hasPhoto: _hasPhoto || _photoPath != null,
+          photoPath: _photoPath,
+          clearPhotoPath: _photoPath == null,
         ),
       );
     }
 
-    // Saat online, data langsung dikirim otomatis; saat offline masuk antrean.
-    final online = AppState.instance.isOnline;
-    AppState.instance.syncNow();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          online
-              ? 'Tersimpan di perangkat. Data sedang dikirim ke server.'
-              : 'Tersimpan di perangkat. Akan dikirim saat online.',
-        ),
-      ),
+    // Notifikasi konfirmasi penyimpanan lokal (FR-10)
+    await NotificationService.instance.showNeedSavedNotification(
+      itemName: title,
+      qtyUnit: '$quantity $unit',
     );
+
+    if (online) {
+      AppState.instance.syncNow();
+    } else {
+      // Pengingat antrean offline (FR-15)
+      await NotificationService.instance
+          .showQueueReminderNotification(_repository.pendingCount);
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            _isEdit
+                ? 'Perubahan disimpan'
+                : (online
+                    ? 'Tersimpan lokal & sedang dikirim ke server'
+                    : 'Tersimpan di perangkat · masuk antrean offline'),
+          ),
+        ),
+      );
     Navigator.pop(context, true);
   }
 
   Future<void> _delete() async {
     final confirmed = await showPoskoDialog(
       context,
-      title: 'Pemberitahuan',
-      message: 'Kebutuhan ini akan dihapus, Anda yakin?',
-      confirmLabel: 'Ya',
+      title: 'Hapus kebutuhan ini?',
+      message: 'Data akan dihapus dan tidak bisa dikembalikan.',
+      confirmLabel: 'Ya, hapus',
       cancelLabel: 'Batal',
     );
     if (confirmed != true || !mounted) return;
     _repository.remove(widget.item!.id);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Kebutuhan dihapus.')),
-    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Data dihapus')),
+      );
     Navigator.pop(context, true);
   }
 
@@ -130,27 +256,29 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: PoskoAppBar(
-        title: _isEdit ? 'Edit kebutuhan' : 'Tambah kebutuhan',
+        title: _isEdit ? 'Edit Kebutuhan' : 'Tambah Kebutuhan',
         showBack: true,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppDimens.screenPadding,
-            20,
+            12,
             AppDimens.screenPadding,
             24,
           ),
           child: Form(
             key: _formKey,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
+            autovalidateMode: _submitted
+                ? AutovalidateMode.onUserInteraction
+                : AutovalidateMode.disabled,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PoskoTextField(
                   controller: _titleController,
-                  label: 'Jenis barang',
-                  hintText: 'cth: Susu bayi',
+                  label: 'Jenis Barang',
+                  hintText: 'Contoh: Beras',
                   textInputAction: TextInputAction.next,
                   validator: (value) =>
                       Validators.requiredField(value, fieldName: 'Jenis barang'),
@@ -163,27 +291,46 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
                       child: PoskoTextField(
                         controller: _quantityController,
                         label: 'Jumlah',
-                        hintText: 'cth: 10',
+                        hintText: 'Contoh: 100',
                         keyboardType: TextInputType.number,
                         textInputAction: TextInputAction.next,
                         validator: Validators.quantity,
                       ),
                     ),
-                    const SizedBox(width: 20),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: PoskoTextField(
-                        controller: _unitController,
-                        label: 'Satuan',
-                        hintText: 'cth: kaleng',
-                        textInputAction: TextInputAction.next,
-                        validator: (value) =>
-                            Validators.requiredField(value, fieldName: 'Satuan'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const PoskoFieldLabel('Satuan'),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<String>(
+                            initialValue: _selectedUnit,
+                            isExpanded: true,
+                            style: AppTextStyles.input,
+                            decoration: poskoInputDecoration(
+                              hintText: 'Pilih satuan',
+                            ),
+                            items: _unitOptions
+                                .map((u) => DropdownMenuItem(
+                                      value: u,
+                                      child: Text(u),
+                                    ))
+                                .toList(),
+                            onChanged: (value) =>
+                                setState(() => _selectedUnit = value),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                    ? 'Pilih satuan'
+                                    : null,
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                const PoskoFieldLabel('Tingkat urgensi'),
+                const PoskoFieldLabel('Tingkat Urgensi'),
                 const SizedBox(height: 8),
                 _UrgencySelector(
                   selected: _urgency,
@@ -197,42 +344,59 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
                     padding: EdgeInsets.only(top: 6, left: 4),
                     child: Text(
                       'Pilih tingkat urgensi',
-                      style: TextStyle(fontSize: 12, color: AppColors.danger),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.danger,
+                      ),
                     ),
                   ),
                 const SizedBox(height: 16),
                 PoskoTextField(
                   controller: _noteController,
-                  label: 'Keterangan tambahan',
+                  label: 'Keterangan',
                   optional: true,
-                  hintText: 'cth: untuk bayi berusia 6 bulan',
-                  maxLines: 3,
+                  hintText: 'Contoh: Dibutuhkan segera',
+                  maxLines: 2,
                 ),
                 const SizedBox(height: 16),
-                const PoskoFieldLabel('Foto kondisi lapangan', optional: true),
+                const PoskoFieldLabel('Foto Kondisi Lapangan'),
                 const SizedBox(height: 8),
-                
                 _PhotoBox(
                   hasPhoto: _hasPhoto,
-                  onTap: () => setState(() => _hasPhoto = !_hasPhoto),
+                  photoPath: _photoPath,
+                  onTakePhoto: _ambilFotoKamera,
+                  onRemovePhoto: _hapusFoto,
                 ),
+                if (_photoError)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6, left: 4),
+                    child: Text(
+                      'Foto kondisi lapangan wajib diambil',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.danger,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 24),
-                PoskoPrimaryButton(label: 'Simpan di Perangkat', onPressed: _save),
-                const SizedBox(height: 8),
+                PoskoPrimaryButton(
+                  label: _isEdit ? 'Simpan Perubahan' : 'Simpan di Perangkat',
+                  onPressed: _save,
+                ),
+                const SizedBox(height: 10),
                 const Text(
-                  'Lokasi posko dicatat otomatis. Data dikirim ke server saat online.',
+                  'Koordinat lokasi posko dicatat otomatis. Data tersimpan di database lokal perangkat dan otomatis dikirim saat online.',
                   textAlign: TextAlign.center,
                   style: AppTextStyles.caption,
                 ),
                 if (_isEdit) ...[
                   const SizedBox(height: 12),
-                  TextButton(
+                  PoskoOutlinedButton(
+                    label: 'Hapus data ini',
+                    isDanger: true,
                     onPressed: _delete,
-                    style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                    child: const Text(
-                      'Hapus data ini',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
                   ),
                 ],
               ],
@@ -261,7 +425,7 @@ class _UrgencySelector extends StatelessWidget {
               onTap: () => onChanged(urgency),
             ),
           ),
-          if (urgency != Urgency.values.last) const SizedBox(width: 12),
+          if (urgency != Urgency.values.last) const SizedBox(width: 8),
         ],
       ],
     );
@@ -269,30 +433,18 @@ class _UrgencySelector extends StatelessWidget {
 }
 
 class _UrgencyBox extends StatelessWidget {
-  const _UrgencyBox({required this.urgency, required this.selected, required this.onTap});
+  const _UrgencyBox({
+    required this.urgency,
+    required this.selected,
+    required this.onTap,
+  });
+
   final Urgency urgency;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final (fill, border, text) = switch (urgency) {
-      Urgency.tinggi => (
-          AppColors.urgencyHighFill,
-          AppColors.urgencyHighBorder,
-          const Color(0xFFE90C0C),
-        ),
-      Urgency.sedang => (
-          AppColors.urgencyMidFill,
-          AppColors.urgencyMidBorder,
-          AppColors.urgencyMidFg,
-        ),
-      Urgency.rendah => (
-          AppColors.urgencyLowFill,
-          AppColors.urgencyLowBorder,
-          AppColors.urgencyLowFg,
-        ),
-    };
     return Semantics(
       button: true,
       selected: selected,
@@ -303,19 +455,19 @@ class _UrgencyBox extends StatelessWidget {
           height: AppDimens.urgencyBoxHeight,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: selected ? fill : AppColors.surface,
-            borderRadius: BorderRadius.circular(AppDimens.fieldRadius),
+            color: selected ? AppColors.primary : AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? border : const Color(0xFFD9D9D9),
-              width: 2,
+              color: selected ? AppColors.primary : AppColors.border,
+              width: 1,
             ),
           ),
           child: Text(
             urgency.label,
             style: TextStyle(
-              fontSize: 14,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? text : Colors.black,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: selected ? AppColors.surface : AppColors.muted,
             ),
           ),
         ),
@@ -325,83 +477,103 @@ class _UrgencyBox extends StatelessWidget {
 }
 
 class _PhotoBox extends StatelessWidget {
-  const _PhotoBox({required this.hasPhoto, required this.onTap});
+  const _PhotoBox({
+    required this.hasPhoto,
+    required this.photoPath,
+    required this.onTakePhoto,
+    required this.onRemovePhoto,
+  });
+
   final bool hasPhoto;
-  final VoidCallback onTap;
+  final String? photoPath;
+  final VoidCallback onTakePhoto;
+  final VoidCallback onRemovePhoto;
 
   @override
   Widget build(BuildContext context) {
+    if (photoPath != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Image.file(
+              File(photoPath!),
+              height: 180,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                height: 120,
+                color: AppColors.primaryTint,
+                alignment: Alignment.center,
+                child: const Text('Foto tersimpan'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onTakePhoto,
+                  icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                  label: const Text('Ambil Ulang'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onRemovePhoto,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                    side: const BorderSide(color: AppColors.danger),
+                  ),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Hapus Foto'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
     return Semantics(
       button: true,
       label: 'Ambil foto kondisi lapangan',
       child: InkWell(
-        onTap: onTap,
+        onTap: onTakePhoto,
         borderRadius: BorderRadius.circular(16),
-        child: CustomPaint(
-          painter: const _DashedBorderPainter(color: AppColors.dashed),
-          child: SizedBox(
-            height: 100,
-            width: double.infinity,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withAlpha(102),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    hasPhoto ? Icons.check : Icons.photo_camera_outlined,
-                    size: 22,
-                    color: Colors.black,
-                  ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+          decoration: BoxDecoration(
+            color: AppColors.primaryTint,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.primary),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                hasPhoto
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.photo_camera_outlined,
+                size: 22,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                hasPhoto ? 'Foto Terlampir' : 'Ambil Foto',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryDark,
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  hasPhoto
-                      ? 'Foto terlampir (ketuk untuk mengganti)'
-                      : 'Ambil foto kondisi lapangan',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
-}
-
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({required this.color});
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(16)),
-      );
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        canvas.drawPath(metric.extractPath(distance, distance + 6), paint);
-        distance += 10;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
-      oldDelegate.color != color;
 }

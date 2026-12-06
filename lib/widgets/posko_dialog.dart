@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
-import '../theme/app_text_styles.dart';
 
 Future<bool?> showPoskoDialog(
   BuildContext context, {
@@ -16,45 +15,85 @@ Future<bool?> showPoskoDialog(
     barrierColor: AppColors.overlay,
     builder: (context) => Dialog(
       backgroundColor: AppColors.surface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 48),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 32),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(32),
-        side: const BorderSide(color: AppColors.olive),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+        padding: const EdgeInsets.all(22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               title,
               textAlign: TextAlign.center,
-              style: AppTextStyles.sectionTitle.copyWith(color: AppColors.primary),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
             ),
-            const SizedBox(height: 8),
-            const Divider(height: 1, thickness: 1.5, color: AppColors.amber),
-            const SizedBox(height: 28),
+            const SizedBox(height: 10),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, color: Colors.black),
+              style: const TextStyle(
+                fontSize: 15,
+                color: AppColors.muted,
+                height: 1.45,
+              ),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             Row(
-              mainAxisAlignment: cancelLabel == null
-                  ? MainAxisAlignment.end
-                  : MainAxisAlignment.spaceBetween,
               children: [
-                if (cancelLabel != null)
-                  TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    style: TextButton.styleFrom(foregroundColor: Colors.black),
-                    child: Text(cancelLabel, style: const TextStyle(fontSize: 16)),
+                if (cancelLabel != null) ...[
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => Navigator.pop(context, false),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Text(
+                          cancelLabel,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: TextButton.styleFrom(foregroundColor: AppColors.amber),
-                  child: Text(confirmLabel, style: const TextStyle(fontSize: 16)),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: InkWell(
+                    onTap: () => Navigator.pop(context, true),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.primary),
+                      ),
+                      child: Text(
+                        confirmLabel,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.surface,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

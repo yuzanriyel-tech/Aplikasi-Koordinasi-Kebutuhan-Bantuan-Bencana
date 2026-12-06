@@ -12,21 +12,26 @@ class _NavTab {
   final String route;
   final bool showPendingBadge;
 
-  const _NavTab(this.label, this.icon, this.route, {this.showPendingBadge = false});
+  const _NavTab(
+    this.label,
+    this.icon,
+    this.route, {
+    this.showPendingBadge = false,
+  });
 }
 
 class PoskoBottomNav extends StatelessWidget {
   const PoskoBottomNav({super.key, required this.currentIndex});
 
-  /// 0 Kebutuhan, 1 Antrean, 2 Beranda, 3 Riwayat, 4 Distribusi.
+  /// 0 Beranda, 1 Kebutuhan, 2 Antrean, 3 Distribusi, 4 Laporan.
   final int currentIndex;
 
   static const _tabs = [
-    _NavTab('Kebutuhan', Icons.assignment_outlined, AppRoutes.requirements),
-    _NavTab('Antrean', Icons.sync, AppRoutes.queue, showPendingBadge: true),
     _NavTab('Beranda', Icons.home_outlined, AppRoutes.home),
-    _NavTab('Riwayat', Icons.schedule, AppRoutes.history),
+    _NavTab('Kebutuhan', Icons.receipt_long_outlined, AppRoutes.requirements),
+    _NavTab('Antrean', Icons.sync, AppRoutes.queue, showPendingBadge: true),
     _NavTab('Distribusi', Icons.inventory_2_outlined, AppRoutes.distribution),
+    _NavTab('Laporan', Icons.history, AppRoutes.history),
   ];
 
   @override
@@ -34,7 +39,7 @@ class PoskoBottomNav extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.olive, width: 0.5)),
+        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
       ),
       child: SafeArea(
         top: false,
@@ -62,76 +67,72 @@ class PoskoBottomNav extends StatelessWidget {
 }
 
 class _NavItem extends StatelessWidget {
-  const _NavItem({required this.tab, required this.selected, required this.onTap});
+  const _NavItem({
+    required this.tab,
+    required this.selected,
+    required this.onTap,
+  });
+
   final _NavTab tab;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = selected ? AppColors.primary : AppColors.oliveSoft;
+    final color = selected ? AppColors.primary : AppColors.navInactive;
     return Semantics(
       button: true,
       selected: selected,
       label: tab.label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppDimens.panelRadius),
-        child: Center(
-          child: Container(
-            width: AppDimens.navPill,
-            height: AppDimens.navPill,
-            decoration: BoxDecoration(
-              color: selected ? AppColors.primaryTint : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppDimens.panelRadius),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(tab.icon, size: 30, color: iconColor),
-                    if (tab.showPendingBadge)
-                      Positioned(
-                        right: -8,
-                        top: -6,
-                        child: ListenableBuilder(
-                          listenable: ItemRepository.instance,
-                          builder: (context, _) {
-                            final count = ItemRepository.instance.pendingCount;
-                            if (count == 0) return const SizedBox.shrink();
-                            return Container(
-                              constraints: const BoxConstraints(minWidth: 16),
-                              height: 16,
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: AppColors.primary,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '$count',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.surface,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(tab.label, style: AppTextStyles.navLabel),
-                ),
+                Icon(tab.icon, size: 24, color: color),
+                if (tab.showPendingBadge)
+                  Positioned(
+                    right: -10,
+                    top: -5,
+                    child: ListenableBuilder(
+                      listenable: ItemRepository.instance,
+                      builder: (context, _) {
+                        final count = ItemRepository.instance.pendingCount;
+                        if (count == 0) return const SizedBox.shrink();
+                        return Container(
+                          constraints: const BoxConstraints(minWidth: 18),
+                          height: 18,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.danger,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            '$count',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.surface,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
               ],
             ),
-          ),
+            const SizedBox(height: 4),
+            Text(
+              tab.label,
+              style: selected
+                  ? AppTextStyles.navLabelActive
+                  : AppTextStyles.navLabel,
+            ),
+          ],
         ),
       ),
     );

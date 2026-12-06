@@ -1,15 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/item.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
 import '../utils/format.dart';
+import '../widgets/need_card.dart';
 import '../widgets/posko_app_bar.dart';
+import '../widgets/posko_osm_map.dart';
 import '../widgets/posko_widgets.dart';
-import '../widgets/status_widgets.dart';
 
 class DetailScreen extends StatefulWidget {
-  // (1) data yang DITERIMA dari daftar kebutuhan
   final Item item;
 
   const DetailScreen({super.key, required this.item});
@@ -19,16 +22,14 @@ class DetailScreen extends StatefulWidget {
 }
 
 class _DetailScreenState extends State<DetailScreen> {
-  // (2) menyimpan catatan yang dikirim balik dari form
   String? _catatan;
 
-  // (3) buka form, TUNGGU hasilnya, lalu tampilkan
   Future<void> _bukaFormCatatan() async {
     final hasil = await Navigator.pushNamed<String>(
       context,
       AppRoutes.catatanForm,
     );
-    if (!mounted || hasil == null) return; // null = pengguna batal
+    if (!mounted || hasil == null) return;
     setState(() => _catatan = hasil);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Catatan berhasil disimpan')),
@@ -37,7 +38,6 @@ class _DetailScreenState extends State<DetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Di dalam State, data widget dibaca dengan "widget.item"
     final item = widget.item;
 
     return Scaffold(
@@ -48,93 +48,99 @@ class _DetailScreenState extends State<DetailScreen> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.screenPadding,
+            10,
+            AppDimens.screenPadding,
+            24,
+          ),
           children: [
-            // Kartu ringkas
+            NeedCard(
+              item: item,
+              showMeta: true,
+              onEdit: () => Navigator.pushNamed(
+                context,
+                AppRoutes.requirementEdit,
+                arguments: item,
+              ),
+            ),
+            if (item.photoPath != null) ...[
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.file(
+                  File(item.photoPath!),
+                  height: 200,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            PoskoBanner(
+              icon: Icons.location_on_outlined,
+              title: 'Koordinat GPS Posko',
+              subtitle:
+                  '${item.latitude.toStringAsFixed(4)}, ${item.longitude.toStringAsFixed(4)} · ${formatDateTime(item.createdAt)}',
+              tinted: true,
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 190,
+              child: PoskoOsmMap(
+                latitude: item.latitude,
+                longitude: item.longitude,
+                initialZoom: 15,
+                showZoomControls: true,
+              ),
+            ),
+            const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.mutedSurface,
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppDimens.cardRadius),
+                border: Border.all(color: AppColors.border),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.inventory_2_outlined, color: AppColors.primary),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.subtitle,
-                          style: const TextStyle(fontSize: 14, color: Colors.black54),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            UrgencyChip(item.urgency),
-                            SyncBadge(item.syncStatus, pill: true),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '${formatDateTime(item.createdAt)} · GPS ${item.latitude.toStringAsFixed(4)}, ${item.longitude.toStringAsFixed(4)}',
-                          style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                        ),
-                      ],
+                  const Text(
+                    'Keterangan',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.description,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: AppColors.muted,
+                      height: 1.45,
+                    ),
+                  ),
+                  if (_catatan != null) ...[
+                    const Divider(height: 24, color: AppColors.border),
+                    Text(
+                      'Catatan: $_catatan',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-
-            // Area foto (placeholder)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: AspectRatio(
-                aspectRatio: 343 / 150,
-                child: Container(
-                  color: AppColors.mutedSurface,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.image_outlined, size: 40, color: AppColors.primary),
-                      const SizedBox(height: 8),
-                      Text(
-                        item.hasPhoto ? 'Foto terlampir' : 'Foto belum tersedia',
-                        style: const TextStyle(color: AppColors.ink),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            const SizedBox(height: 18),
+            PoskoPrimaryButton(
+              label: 'Tulis Catatan',
+              onPressed: _bukaFormCatatan,
             ),
-            const SizedBox(height: 16),
-
-            // Keterangan dari data item
-            Text(item.description, style: const TextStyle(fontSize: 15)),
-            const Divider(height: 32),
-
-            // Catatan hasil dari form
-            Text(
-              _catatan == null ? 'Belum ada catatan.' : 'Catatan: $_catatan',
-              style: const TextStyle(fontSize: 15),
-            ),
-            const SizedBox(height: 16),
-
-            PoskoPrimaryButton(label: 'Tulis Catatan', onPressed: _bukaFormCatatan),
           ],
         ),
       ),

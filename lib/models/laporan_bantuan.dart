@@ -1,7 +1,12 @@
+import 'item.dart';
+
 class LaporanBantuan {
   final String id;
+  final String clientId;
   final String namaKebutuhan;
   final String jumlah;
+  final int quantityInt;
+  final String unit;
   final String prioritas;
   final String keterangan;
   final double? latitude;
@@ -12,8 +17,11 @@ class LaporanBantuan {
 
   const LaporanBantuan({
     required this.id,
+    this.clientId = '',
     required this.namaKebutuhan,
     required this.jumlah,
+    this.quantityInt = 0,
+    this.unit = 'unit',
     required this.prioritas,
     required this.keterangan,
     required this.latitude,
@@ -23,6 +31,26 @@ class LaporanBantuan {
     required this.dibuatOleh,
   });
 
+  factory LaporanBantuan.fromItem(Item item) {
+    return LaporanBantuan(
+      id: item.id,
+      clientId: item.clientId,
+      namaKebutuhan: item.title,
+      jumlah: item.subtitle,
+      quantityInt: item.quantity,
+      unit: item.unit,
+      prioritas: item.urgency.label,
+      keterangan: item.note.trim().isEmpty
+          ? 'Belum ada keterangan tambahan.'
+          : item.note,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      tanggalDibuat: item.createdAt,
+      terakhirDiperbarui: item.updatedAt,
+      dibuatOleh: item.poskoName,
+    );
+  }
+
   LaporanBantuan copyWith({
     String? keterangan,
     double? latitude,
@@ -31,8 +59,11 @@ class LaporanBantuan {
   }) {
     return LaporanBantuan(
       id: id,
+      clientId: clientId,
       namaKebutuhan: namaKebutuhan,
       jumlah: jumlah,
+      quantityInt: quantityInt,
+      unit: unit,
       prioritas: prioritas,
       keterangan: keterangan ?? this.keterangan,
       latitude: latitude ?? this.latitude,

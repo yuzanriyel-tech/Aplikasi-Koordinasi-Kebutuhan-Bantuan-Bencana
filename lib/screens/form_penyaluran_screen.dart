@@ -1,41 +1,85 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../models/penyaluran.dart';
 import '../models/stok_barang.dart';
-import '../theme/app_theme.dart';
+import '../services/notification_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_dimens.dart';
+import '../theme/app_text_styles.dart';
+import '../widgets/posko_app_bar.dart';
+import '../widgets/posko_widgets.dart';
 
 class FormPenyaluranScreen extends StatefulWidget {
-  // DATA YANG DIKIRIM DARI SCREEN RIWAYAT: daftar stok barang.
   final List<StokBarang> stok;
+  final Penyaluran? awal;
 
-  const FormPenyaluranScreen({super.key, required this.stok});
+  const FormPenyaluranScreen({super.key, required this.stok, this.awal});
 
   @override
   State<FormPenyaluranScreen> createState() => _FormPenyaluranScreenState();
 }
 
 class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
-  // Pilihan satuan untuk dropdown
-  static const _daftarSatuan = [
+  static const _batasFotoBytes = 1024 * 1024; // NFR-13: maksimal 1 MB
+  static const _daftarSatuanDasar = [
     'kg',
     'dus',
-    'buah',
+    'botol',
     'lembar',
+    'paket',
+    'unit',
+    'buah',
     'pak',
     'liter',
     'kotak',
     'helai',
   ];
 
-  // STATE: kunci form, isi field, barang terpilih, foto, status loading.
   final _formKey = GlobalKey<FormState>();
   final _namaCtrl = TextEditingController();
   final _jumlahCtrl = TextEditingController();
+  final _picker = ImagePicker();
+
   StokBarang? _barang;
   String? _satuan;
-  bool _adaFoto = false;
+  String? _fotoPath;
+  bool _simulasiFoto = false;
   bool _isLoading = false;
+  bool _submitted = false;
+  bool _fotoError = false;
+
+  bool get _modeEdit => widget.awal != null;
+  bool get _adaFoto => _fotoPath != null || _simulasiFoto;
+
+  List<String> get _opsiSatuan {
+    final list = List<String>.of(_daftarSatuanDasar);
+    final current = _satuan ?? _barang?.satuan;
+    if (current != null && current.isNotEmpty && !list.contains(current)) {
+      list.insert(0, current);
+    }
+    return list;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final a = widget.awal;
+    if (a != null && widget.stok.isNotEmpty) {
+      _namaCtrl.text = a.namaPenerima;
+      _jumlahCtrl.text = a.jumlah.toString();
+      _barang = widget.stok.firstWhere(
+        (b) => b.nama.toLowerCase() == a.jenisBarang.toLowerCase(),
+        orElse: () => widget.stok.first,
+      );
+      _satuan = a.satuan;
+      _fotoPath = a.fotoPath;
+    }
+  }
 
   @override
   void dispose() {
@@ -44,213 +88,283 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     super.dispose();
   }
 
-  // VALIDATION
+  int _tersedia(StokBarang b) {
+    final a = widget.awal;
+    if (a != null && a.jenisBarang.toLowerCase() == b.nama.toLowerCase()) {
+      return b.sisa + a.jumlah;
+    }
+    return b.sisa;
+  }
+
   String? _validasiNama(String? v) {
-    if (v == null || v.trim().isEmpty)
+    if (v == null || v.trim().isEmpty) {
       return 'Nama penerima tidak boleh kosong';
+    }
     return null;
   }
 
   String? _validasiJumlah(String? v) {
-    final angka = int.tryParse(v ?? '');
-    if (angka == null || angka <= 0) return 'Jumlah harus angka lebih dari 0';
-    if (_barang != null && angka > _barang!.sisa) {
-      return 'Stok hanya tersisa ${_barang!.sisa} ${_barang!.satuan}';
+    final angka = int.tryParse((v ?? '').trim());
+    if (angka == null || angka <= 0) {
+      return 'Jumlah harus berupa angka lebih dari 0';
+    }
+    if (_barang != null && angka > _tersedia(_barang!)) {
+      return 'Melebihi sisa stok';
     }
     return null;
   }
 
   String? _validasiSatuan(String? v) {
-    if (v == null) return 'Pilih satuan';
+    if (v == null || v.trim().isEmpty) return 'Pilih satuan';
     if (_barang != null && v != _barang!.satuan) {
-      return 'Stok dalam ${_barang!.satuan}';
+      return 'Stok tersedia dalam satuan ${_barang!.satuan}';
     }
     return null;
   }
 
-  bool _melebihiStok() {
-    final angka = int.tryParse(_jumlahCtrl.text);
-    return _barang != null && angka != null && angka > _barang!.sisa;
+  void _pesan(String teks) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(teks),
+          backgroundColor: AppColors.danger,
+        ),
+      );
   }
 
-  // EVENT: tombol Simpan Data ditekan
+  Future<void> _ambilFoto() async {
+    try {
+      final hasil = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 60,
+        maxWidth: 1280,
+      );
+      if (hasil == null) return;
+
+      final dir = await getApplicationDocumentsDirectory();
+      final tujuan =
+          '${dir.path}/serah_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final file = await File(hasil.path).copy(tujuan);
+
+      if (await file.length() > _batasFotoBytes) {
+        await file.delete();
+        if (!mounted) return;
+        _pesan('Foto terlalu besar (>1 MB), coba ambil ulang');
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _fotoPath = file.path;
+        _fotoError = !_adaFoto;
+      });
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() {
+        _simulasiFoto = !_simulasiFoto;
+        _fotoError = !_adaFoto;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _simulasiFoto = !_simulasiFoto;
+        _fotoError = !_adaFoto;
+      });
+    }
+  }
+
   Future<void> _simpan() async {
-    if (!_formKey.currentState!.validate()) {
-      // FEEDBACK kritis (FR-30)
-      if (_melebihiStok()) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.red,
-            content: Text('Stok tidak mencukupi '),
-          ),
+    setState(() {
+      _submitted = true;
+      _fotoError = !_adaFoto;
+    });
+    final formValid = _formKey.currentState!.validate();
+    if (!formValid) {
+      final angka = int.tryParse(_jumlahCtrl.text.trim());
+      if (_barang != null && angka != null && angka > _tersedia(_barang!)) {
+        // FR-31: notifikasi lokal peringatan kritis jika melebihi sisa stok
+        await NotificationService.instance.showCriticalStockAlert(
+          itemName: _barang!.nama,
+          requested: angka,
+          remaining: _tersedia(_barang!),
+          unit: _barang!.satuan,
         );
       }
-      return; // tetap di form
+      return;
     }
+    if (!_adaFoto) return;
 
-    setState(() => _isLoading = true); // FEEDBACK: sedang berlangsung
-    await Future.delayed(const Duration(seconds: 1)); // simulasi simpan
+    setState(() => _isLoading = true);
+    await Future.delayed(const Duration(milliseconds: 250));
     if (!mounted) return;
 
     final hasil = Penyaluran(
       namaPenerima: _namaCtrl.text.trim(),
       jenisBarang: _barang!.nama,
-      jumlah: int.parse(_jumlahCtrl.text),
-      satuan: _satuan!,
-      tanggal: DateTime.now(),
-      adaFoto: _adaFoto,
+      jumlah: int.parse(_jumlahCtrl.text.trim()),
+      satuan: _satuan ?? _barang!.satuan,
+      tanggal: widget.awal?.tanggal ?? DateTime.now(),
+      fotoPath: _fotoPath,
     );
 
-    // RESULT: dikembalikan ke screen sebelumnya
     Navigator.pop(context, hasil);
   }
 
-  Widget _label(String teks) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
-    child: Text(
-      teks,
-      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Penyaluran Bantuan')),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text(
-              'Data penyaluran',
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+  Widget _areaFoto() {
+    final hasPhoto = _fotoPath != null || _simulasiFoto;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: _ambilFoto,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
+            decoration: BoxDecoration(
+              color: AppColors.primaryTint,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.primary),
             ),
-            const SizedBox(height: 4),
-            const Text(
-              'Catat penerima dan jumlah bantuan untuk penyaluran yang transparan.',
-              style: TextStyle(color: warnaTeks2, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            _label('Nama Penerima Warga'),
-            TextFormField(
-              controller: _namaCtrl,
-              decoration: const InputDecoration(
-                hintText: 'Contoh: Siti Aminah',
-              ),
-              validator: _validasiNama,
-            ),
-            const SizedBox(height: 16),
-            _label('Jenis Barang'),
-            DropdownButtonFormField<StokBarang>(
-              value: _barang,
-              decoration: const InputDecoration(hintText: 'Pilih jenis barang'),
-              items: widget.stok
-                  .map((b) => DropdownMenuItem(value: b, child: Text(b.nama)))
-                  .toList(),
-              onChanged: (v) => setState(() {
-                _barang = v;
-                _satuan = v?.satuan; // satuan otomatis menyesuaikan barang
-              }),
-              validator: (v) => v == null ? 'Pilih jenis barang' : null,
-            ),
-
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Expanded(
-                  flex: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _label('Jumlah'),
-                      TextFormField(
-                        controller: _jumlahCtrl,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: const InputDecoration(
-                          hintText: 'Contoh: 5',
-                        ),
-                        validator: _validasiJumlah,
-                      ),
-                    ],
-                  ),
+                Icon(
+                  hasPhoto
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.photo_camera_outlined,
+                  color: AppColors.primary,
+                  size: 22,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _label('Satuan'),
-                      DropdownButtonFormField<String>(
-                        value: _satuan,
-                        isExpanded: true,
-                        decoration: const InputDecoration(hintText: 'Satuan'),
-                        items: _daftarSatuan
-                            .map(
-                              (s) => DropdownMenuItem(value: s, child: Text(s)),
-                            )
-                            .toList(),
-                        onChanged: (v) => setState(() => _satuan = v),
-                        validator: _validasiSatuan,
-                      ),
-                    ],
+                const SizedBox(width: 10),
+                Text(
+                  hasPhoto ? 'Foto Terlampir' : 'Ambil Foto Bukti',
+                  style: const TextStyle(
+                    color: AppColors.primaryDark,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            // TODO: ganti dengan kamera sungguhan (paket image_picker)
-            InkWell(
-              onTap: () => setState(() => _adaFoto = !_adaFoto),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                height: 96,
-                decoration: BoxDecoration(
-                  color: warnaSoft,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: warnaUtama),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      _adaFoto ? Icons.check_circle : Icons.camera_alt,
-                      color: warnaUtama,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _adaFoto
-                          ? 'Foto bukti terlampir'
-                          : 'Ambil Foto Bukti Serah Terima',
-                      style: const TextStyle(
-                        color: warnaUtama,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
+          ),
+        ),
+        if (_fotoPath != null) ...[
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.file(
+              File(_fotoPath!),
+              height: 170,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: PoskoAppBar(
+        title: _modeEdit ? 'Edit Penyaluran' : 'Catat Penyaluran',
+        showBack: true,
+      ),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.screenPadding,
+              12,
+              AppDimens.screenPadding,
+              24,
+            ),
+            children: [
+              PoskoTextField(
+                controller: _namaCtrl,
+                label: 'Nama Penerima Warga',
+                hintText: 'Contoh: Siti Aminah',
+                validator: _validasiNama,
               ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _isLoading ? null : _simpan,
-              child: _isLoading
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Simpan Data'),
-            ),
-          ],
+              const SizedBox(height: 16),
+              const PoskoFieldLabel('Jenis Barang'),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<StokBarang>(
+                initialValue: _barang,
+                style: AppTextStyles.input,
+                decoration: poskoInputDecoration(
+                  hintText: 'Pilih jenis barang',
+                ),
+                items: widget.stok
+                    .map((b) => DropdownMenuItem(value: b, child: Text(b.nama)))
+                    .toList(),
+                onChanged: (v) {
+                  setState(() {
+                    _barang = v;
+                    _satuan = v?.satuan;
+                  });
+                  if (_submitted) _formKey.currentState?.validate();
+                },
+                validator: (v) => v == null ? 'Pilih jenis barang' : null,
+              ),
+              const SizedBox(height: 16),
+              const PoskoFieldLabel('Satuan'),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                key: ValueKey(_satuan),
+                initialValue: _satuan,
+                isExpanded: true,
+                style: AppTextStyles.input,
+                decoration: poskoInputDecoration(
+                  hintText: 'Pilih satuan',
+                ),
+                items: _opsiSatuan
+                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .toList(),
+                onChanged: (v) => setState(() => _satuan = v),
+                validator: _validasiSatuan,
+              ),
+              const SizedBox(height: 16),
+              const PoskoFieldLabel('Jumlah'),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _jumlahCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                style: AppTextStyles.input,
+                decoration: poskoInputDecoration(hintText: 'Contoh: 5'),
+                validator: _validasiJumlah,
+              ),
+              const SizedBox(height: 16),
+              const PoskoFieldLabel('Foto Bukti Serah Terima'),
+              const SizedBox(height: 8),
+              _areaFoto(),
+              if (_fotoError)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6, left: 4),
+                  child: Text(
+                    'Foto bukti serah terima wajib diambil',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 24),
+              PoskoPrimaryButton(
+                label: _modeEdit ? 'Simpan Perubahan' : 'Simpan Penyaluran',
+                onPressed: _isLoading ? null : _simpan,
+              ),
+            ],
+          ),
         ),
       ),
     );

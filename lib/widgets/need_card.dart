@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../models/item.dart';
@@ -5,9 +7,10 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/format.dart';
+import 'posko_widgets.dart';
 import 'status_widgets.dart';
 
-/// Kartu kebutuhan bantuan 
+/// Kartu kebutuhan bantuan sesuai gaya .cd pada prototipe HTML dengan ukuran teks lebih besar.
 class NeedCard extends StatelessWidget {
   const NeedCard({
     super.key,
@@ -15,14 +18,45 @@ class NeedCard extends StatelessWidget {
     this.onTap,
     this.onEdit,
     this.onDelete,
-    this.showMeta = false, ///GPS
+    this.onRefreshGps,
+    this.showMeta = false,
   });
 
   final Item item;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final VoidCallback? onRefreshGps;
   final bool showMeta;
+
+  Widget _buildThumbnail() {
+    final fallback = Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: AppColors.primaryTint,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Icon(
+        Icons.inventory_2_outlined,
+        size: 26,
+        color: AppColors.primary,
+      ),
+    );
+
+    if (item.photoPath == null) return fallback;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.file(
+        File(item.photoPath!),
+        width: 52,
+        height: 52,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,84 +65,152 @@ class NeedCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppDimens.cardRadius),
-        side: const BorderSide(color: AppColors.primary),
+        side: const BorderSide(color: AppColors.border),
       ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+          padding: const EdgeInsets.all(13),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 55,
-                height: 55,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withAlpha(77),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.inventory_2_outlined,
-                  size: 28,
-                  color: AppColors.primary,
-                ),
-              ),
+              _buildThumbnail(),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.cardTitle,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.note.trim().isNotEmpty
+                          ? '${item.subtitle} · ${item.note}'
+                          : item.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.cardQuantity,
+                    ),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
-                        Flexible(
-                          child: Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.cardTitle,
+                        SyncBadge(item.syncStatus),
+                        if (showMeta) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '· ${formatDateTime(item.createdAt)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.muted,
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(item.subtitle, style: AppTextStyles.cardQuantity),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    const SizedBox(height: 6),
+                    if (showMeta) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.location_on_outlined,
+                                size: 14,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'GPS ${item.latitude.toStringAsFixed(4)}, ${item.longitude.toStringAsFixed(4)}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (onRefreshGps != null)
+                            InkWell(
+                              onTap: onRefreshGps,
+                              borderRadius: BorderRadius.circular(10),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.my_location_rounded,
+                                      size: 13,
+                                      color: AppColors.primaryDark,
+                                    ),
+                                    SizedBox(width: 3),
+                                    Text(
+                                      'Perbarui GPS',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Row(
                       children: [
                         UrgencyChip(item.urgency),
-                        SyncBadge(item.syncStatus, pill: showMeta),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Urgensi ${item.urgency.label.toLowerCase()}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: switch (item.urgency) {
+                              Urgency.tinggi => AppColors.urgencyHighFg,
+                              Urgency.sedang => AppColors.urgencyMidFg,
+                              Urgency.rendah => AppColors.urgencyLowFg,
+                            },
+                          ),
+                        ),
                       ],
                     ),
-                    if (showMeta) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'GPS ${item.latitude.toStringAsFixed(4)}, ${item.longitude.toStringAsFixed(4)}',
-                        style: const TextStyle(fontSize: 13, color: AppColors.text),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatDateTime(item.createdAt),
-                        style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                      ),
-                    ],
                   ],
                 ),
               ),
-              if (onEdit != null)
-                IconButton(
-                  onPressed: onEdit,
+              if (onEdit != null) ...[
+                const SizedBox(width: 8),
+                PoskoActionCircle(
+                  icon: Icons.edit_outlined,
                   tooltip: 'Ubah',
-                  icon: const Icon(Icons.edit_outlined, color: Color(0xFF79807D)),
+                  onTap: onEdit!,
                 ),
-              if (onDelete != null)
-                IconButton(
-                  onPressed: onDelete,
+              ],
+              if (onDelete != null) ...[
+                const SizedBox(width: 8),
+                PoskoActionCircle(
+                  icon: Icons.delete_outline,
                   tooltip: 'Hapus',
-                  icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                  onTap: onDelete!,
                 ),
+              ],
             ],
           ),
         ),

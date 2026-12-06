@@ -14,7 +14,7 @@ class LocationResult {
   bool get hasLocation => latitude != null && longitude != null;
 }
 
-/// FR-14: mengambil koordinat GPS perangkat.
+/// FR-04 & FR-14: mengambil koordinat GPS perangkat.
 /// Tidak pernah melempar error; kegagalan dikembalikan sebagai pesan.
 class LocationService {
   static Future<LocationResult> getCurrent() async {
