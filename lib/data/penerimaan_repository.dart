@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/item.dart';
 import '../models/penerimaan.dart';
 import 'posko_database.dart';
+import 'sync_meta_repository.dart';
 
 /// Repositori catatan penerimaan bantuan masuk posko (Modul D — FR-25).
 /// Data dari repositori ini menjadi sumber utama penambahan stok posko di Modul E.
@@ -102,19 +103,90 @@ class PenerimaanRepository extends ChangeNotifier {
   }
 
   void remove(String id) {
-    _items.removeWhere((e) => e.id == id);
+    final index = _items.indexWhere((e) => e.id == id);
+    if (index != -1) {
+      SyncMetaRepository.instance.addTombstone(
+        SyncMetaRepository.entityPenerimaan,
+        _items[index].clientId,
+      );
+      _items.removeAt(index);
+    }
     unawaited(_delete(id));
     notifyListeners();
   }
 
+  /// Menandai data yang baru saja terkirim sebagai `sent` (lewati yang diubah saat pengiriman).
+  int markSynced(Iterable<PenerimaanBantuan> pushed) {
+    var synced = 0;
+    for (final sent in pushed) {
+      final i = _items.indexWhere((e) => e.clientId == sent.clientId);
+      if (i == -1) continue;
+      final current = _items[i];
+      if (current.updatedAt != sent.updatedAt) continue;
+      _items[i] = current.copyWith(
+        syncStatus: SyncStatus.sent,
+        updatedAt: current.updatedAt,
+      );
+      unawaited(_upsert(_items[i]));
+      synced++;
+    }
+    if (synced > 0) notifyListeners();
+    return synced;
+  }
+
+  /// Menggabungkan perubahan dari `GET /api/sync` (last-write-wins berdasar `updated_at`).
+  int mergeRemote(List<Map<String, dynamic>> rows) {
+    var changed = 0;
+    for (final row in rows) {
+      final clientId = row['client_id']?.toString();
+      if (clientId == null) continue;
+      if (SyncMetaRepository.instance
+          .hasTombstone(SyncMetaRepository.entityPenerimaan, clientId)) {
+        continue;
+      }
+      final remoteUpdated = (row['updated_at'] as num?)?.toInt() ?? 0;
+      final deleted = row['deleted_at'] != null;
+      final index = _items.indexWhere((e) => e.clientId == clientId);
+      final local = index == -1 ? null : _items[index];
+      final localUpdated = local?.updatedAt.millisecondsSinceEpoch ?? 0;
+
+      if (deleted) {
+        if (local != null && remoteUpdated >= localUpdated) {
+          _items.removeAt(index);
+          unawaited(_delete(local.id));
+          changed++;
+        }
+        continue;
+      }
+
+      if (local != null && remoteUpdated <= localUpdated) continue;
+      try {
+        final merged = PenerimaanBantuan.fromServerMap(row, local: local);
+        if (local == null) {
+          _items.add(merged);
+        } else {
+          _items[index] = merged;
+        }
+        unawaited(_upsert(merged));
+        changed++;
+      } catch (_) {
+        // Baris server tidak valid: lewati.
+      }
+    }
+    if (changed > 0) {
+      _items.sort((a, b) => b.receivedAt.compareTo(a.receivedAt));
+      notifyListeners();
+    }
+    return changed;
+  }
+
   int markAllSynced() {
     var synced = 0;
-    final now = DateTime.now();
     for (var i = 0; i < _items.length; i++) {
       if (_items[i].syncStatus != SyncStatus.sent) {
         _items[i] = _items[i].copyWith(
           syncStatus: SyncStatus.sent,
-          updatedAt: now,
+          updatedAt: _items[i].updatedAt,
         );
         unawaited(_upsert(_items[i]));
         synced++;

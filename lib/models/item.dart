@@ -57,6 +57,9 @@ class Item {
   final String note;
   final bool hasPhoto;
   final String? photoPath;
+
+  /// URL foto di server (`/uploads/...`) setelah berhasil diunggah atau ditarik dari server.
+  final String? photoUrl;
   final double latitude;
   final double longitude;
   final DateTime createdAt;
@@ -76,6 +79,7 @@ class Item {
     this.note = '',
     this.hasPhoto = false,
     this.photoPath,
+    this.photoUrl,
     this.latitude = -6.9715,
     this.longitude = 107.6191,
     this.syncStatus = SyncStatus.pending,
@@ -90,6 +94,15 @@ class Item {
 
   bool get isPending => syncStatus == SyncStatus.pending;
 
+  bool get hasLocalPhoto => photoPath != null && photoPath!.isNotEmpty;
+
+  bool get hasRemotePhoto => photoUrl != null && photoUrl!.isNotEmpty;
+
+  bool get hasAnyPhoto => hasLocalPhoto || hasRemotePhoto;
+
+  /// Foto lokal yang belum pernah diunggah ke server.
+  bool get needsPhotoUpload => hasLocalPhoto && !hasRemotePhoto;
+
   bool get needsSync =>
       syncStatus == SyncStatus.pending || syncStatus == SyncStatus.failed;
 
@@ -103,6 +116,8 @@ class Item {
     bool? hasPhoto,
     String? photoPath,
     bool clearPhotoPath = false,
+    String? photoUrl,
+    bool clearPhotoUrl = false,
     double? latitude,
     double? longitude,
     DateTime? updatedAt,
@@ -119,6 +134,7 @@ class Item {
       note: note ?? this.note,
       hasPhoto: hasPhoto ?? this.hasPhoto,
       photoPath: clearPhotoPath ? null : (photoPath ?? this.photoPath),
+      photoUrl: clearPhotoUrl ? null : (photoUrl ?? this.photoUrl),
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       createdAt: createdAt,
@@ -138,6 +154,7 @@ class Item {
         'note': note,
         'has_photo': hasPhoto ? 1 : 0,
         'photo_path': photoPath,
+        'photo_url': photoUrl,
         'latitude': latitude,
         'longitude': longitude,
         'created_at': createdAt.millisecondsSinceEpoch,
@@ -150,6 +167,7 @@ class Item {
     final createdMs = (map['created_at'] as int?) ?? 0;
     final updatedMs = (map['updated_at'] as int?) ?? createdMs;
     final photoPath = map['photo_path'] as String?;
+    final photoUrl = map['photo_url'] as String?;
     return Item(
       id: map['id'] as String,
       clientId: (map['client_id'] as String?) ?? 'need-${map['id']}',
@@ -159,13 +177,49 @@ class Item {
       urgency: Urgency.fromName(map['urgency'] as String?),
       note: (map['note'] as String?) ?? '',
       hasPhoto: ((map['has_photo'] as int?) ?? 0) == 1 ||
-          (photoPath != null && photoPath.isNotEmpty),
+          (photoPath != null && photoPath.isNotEmpty) ||
+          (photoUrl != null && photoUrl.isNotEmpty),
       photoPath: photoPath,
+      photoUrl: photoUrl,
       latitude: (map['latitude'] as num?)?.toDouble() ?? -6.9715,
       longitude: (map['longitude'] as num?)?.toDouble() ?? 107.6191,
       createdAt: DateTime.fromMillisecondsSinceEpoch(createdMs),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(updatedMs),
       syncStatus: SyncStatus.fromName(map['sync_status'] as String?),
+      poskoName: (map['posko_name'] as String?) ?? 'Posko Demo',
+    );
+  }
+
+  /// Membentuk [Item] dari baris respons `GET /api/sync` (kolom server).
+  ///
+  /// Jalur foto lokal (`photo_path`) milik server diabaikan karena itu path di HP
+  /// perangkat lain; yang dipakai adalah `photo_url` dan, bila ada, path lokal [local].
+  factory Item.fromServerMap(Map<String, dynamic> map, {Item? local}) {
+    final createdMs = (map['created_at'] as num?)?.toInt() ?? 0;
+    final updatedMs = (map['updated_at'] as num?)?.toInt() ?? createdMs;
+    final serverUrl = map['photo_url'] as String?;
+    final photoUrl =
+        (serverUrl != null && serverUrl.isNotEmpty) ? serverUrl : local?.photoUrl;
+    final localPath = local?.photoPath;
+    final clientId = map['client_id'].toString();
+    return Item(
+      id: local?.id ?? (map['id'] ?? clientId).toString(),
+      clientId: clientId,
+      title: map['title'] as String,
+      quantity: (map['quantity'] as num).toInt(),
+      unit: map['unit'] as String,
+      urgency: Urgency.fromName(map['urgency'] as String?),
+      note: (map['note'] as String?) ?? '',
+      hasPhoto: ((map['has_photo'] as num?)?.toInt() ?? 0) == 1 ||
+          (photoUrl != null && photoUrl.isNotEmpty) ||
+          (localPath != null && localPath.isNotEmpty),
+      photoPath: localPath,
+      photoUrl: photoUrl,
+      latitude: (map['latitude'] as num?)?.toDouble() ?? -6.9715,
+      longitude: (map['longitude'] as num?)?.toDouble() ?? 107.6191,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(createdMs),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(updatedMs),
+      syncStatus: SyncStatus.sent,
       poskoName: (map['posko_name'] as String?) ?? 'Posko Demo',
     );
   }

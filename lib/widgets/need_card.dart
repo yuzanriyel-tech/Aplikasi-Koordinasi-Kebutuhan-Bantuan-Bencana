@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/item.dart';
@@ -7,6 +5,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/format.dart';
+import 'app_photo.dart';
 import 'posko_widgets.dart';
 import 'status_widgets.dart';
 
@@ -44,16 +43,16 @@ class NeedCard extends StatelessWidget {
       ),
     );
 
-    if (item.photoPath == null) return fallback;
+    if (!item.hasAnyPhoto) return fallback;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: Image.file(
-        File(item.photoPath!),
+      child: AppPhoto(
+        localPath: item.photoPath,
+        remoteUrl: item.photoUrl,
         width: 52,
         height: 52,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => fallback,
+        fallback: fallback,
       ),
     );
   }

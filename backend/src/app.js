@@ -1,7 +1,51 @@
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
-const { openDatabase, hashPassword } = require('./db');
+const multer = require('multer');
+const {
+  openDatabase,
+  hashNormalizedPassword,
+  normalizePasswordInput,
+  verifyPassword,
+} = require('./db');
 const { signToken, requireAuth } = require('./auth');
+
+const MAX_PHOTO_BYTES = 1024 * 1024; // 1 MB sesuai PRD
+const ALLOWED_IMAGE_MIME = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+const EXT_TO_IMAGE_MIME = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+function resolveImageMeta(file) {
+  if (!file) return null;
+  if (ALLOWED_IMAGE_MIME[file.mimetype]) {
+    return {
+      mimeType: file.mimetype === 'image/jpg' ? 'image/jpeg' : file.mimetype,
+      ext: ALLOWED_IMAGE_MIME[file.mimetype],
+    };
+  }
+  if (file.mimetype === 'application/octet-stream' && file.originalname) {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const mimeType = EXT_TO_IMAGE_MIME[ext];
+    if (mimeType) {
+      return {
+        mimeType,
+        ext: ext === '.jpeg' ? '.jpg' : ext,
+      };
+    }
+  }
+  return null;
+}
 
 function sanitizeAccount(row) {
   if (!row) return null;
@@ -16,12 +60,42 @@ function sanitizeAccount(row) {
   };
 }
 
-function createApp(dbPath) {
+function parseOptionalTimestamp(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.trunc(num) : null;
+}
+
+function createApp(dbPath, options = {}) {
   const db = openDatabase(dbPath);
+  const uploadDir =
+    options.uploadDir ||
+    process.env.UPLOAD_DIR ||
+    path.join(__dirname, '..', 'uploads');
+  fs.mkdirSync(uploadDir, { recursive: true });
+
   const app = express();
 
   app.use(cors());
   app.use(express.json({ limit: '5mb' }));
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_PHOTO_BYTES },
+    fileFilter: (_req, file, cb) => {
+      if (!resolveImageMeta(file)) {
+        const err = new Error('Format foto harus JPG, PNG, atau WEBP.');
+        err.statusCode = 400;
+        return cb(err);
+      }
+      return cb(null, true);
+    },
+  });
+
+  const handlePhotoUploadFields = upload.fields([
+    { name: 'file', maxCount: 1 },
+    { name: 'photo', maxCount: 1 },
+  ]);
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -48,13 +122,9 @@ function createApp(dbPath) {
     const cleanPhone = String(phone || '').trim();
     const cleanName = String(name || '').trim();
     const cleanPosko = String(posko_name || '').trim();
-    const finalHash = password_hash
-      ? String(password_hash)
-      : password
-        ? hashPassword(password)
-        : '';
+    const normalizedSecret = normalizePasswordInput({ password, password_hash });
 
-    if (!cleanPhone || !cleanName || !cleanPosko || !finalHash) {
+    if (!cleanPhone || !cleanName || !cleanPosko || !normalizedSecret) {
       return res.status(400).json({
         ok: false,
         message: 'Nama, nomor telepon, nama posko, dan password wajib diisi.',
@@ -71,6 +141,7 @@ function createApp(dbPath) {
       });
     }
 
+    const finalHash = hashNormalizedPassword(normalizedSecret);
     const now = Date.now();
     db.prepare(
       `INSERT INTO accounts
@@ -105,21 +176,26 @@ function createApp(dbPath) {
   app.post('/api/auth/login', (req, res) => {
     const { phone, password, password_hash } = req.body || {};
     const cleanPhone = String(phone || '').trim();
-    const candidateHash = password_hash
-      ? String(password_hash)
-      : password
-        ? hashPassword(password)
-        : '';
 
     const account = db
       .prepare('SELECT * FROM accounts WHERE phone = ?')
       .get(cleanPhone);
+    const check = verifyPassword(account?.password_hash, {
+      password,
+      password_hash,
+    });
 
-    if (!account || account.password_hash !== candidateHash) {
+    if (!account || !check.valid) {
       return res.status(401).json({
         ok: false,
         message: 'Nomor telepon atau password salah.',
       });
+    }
+
+    if (check.needsUpgrade && check.upgradedHash) {
+      db.prepare(
+        'UPDATE accounts SET password_hash = ?, updated_at = ? WHERE phone = ?'
+      ).run(check.upgradedHash, Date.now(), account.phone);
     }
 
     const token = signToken({
@@ -201,6 +277,9 @@ function createApp(dbPath) {
         db.prepare(
           'UPDATE penyaluran_bantuan SET account_phone = ? WHERE account_phone = ?'
         ).run(newPhone, current.phone);
+        db.prepare(
+          'UPDATE uploads SET account_phone = ? WHERE account_phone = ?'
+        ).run(newPhone, current.phone);
         db.prepare('DELETE FROM accounts WHERE phone = ?').run(current.phone);
         db.exec('COMMIT');
       } catch (err) {
@@ -237,9 +316,9 @@ function createApp(dbPath) {
   const upsertKebutuhan = db.prepare(`
     INSERT INTO kebutuhan (
       client_id, id, account_phone, title, quantity, unit, urgency,
-      note, has_photo, photo_path, latitude, longitude,
-      created_at, updated_at, sync_status, posko_name
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent', ?)
+      note, has_photo, photo_path, photo_url, latitude, longitude,
+      created_at, updated_at, deleted_at, sync_status, posko_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent', ?)
     ON CONFLICT(client_id) DO UPDATE SET
       title = excluded.title,
       quantity = excluded.quantity,
@@ -248,20 +327,23 @@ function createApp(dbPath) {
       note = excluded.note,
       has_photo = excluded.has_photo,
       photo_path = excluded.photo_path,
+      photo_url = COALESCE(excluded.photo_url, kebutuhan.photo_url),
       latitude = excluded.latitude,
       longitude = excluded.longitude,
       updated_at = excluded.updated_at,
+      deleted_at = excluded.deleted_at,
       sync_status = 'sent',
       posko_name = excluded.posko_name
     WHERE excluded.updated_at >= kebutuhan.updated_at
+      AND kebutuhan.account_phone = excluded.account_phone
   `);
 
   const upsertPenerimaan = db.prepare(`
     INSERT INTO penerimaan_bantuan (
       client_id, id, account_phone, kebutuhan_client_id,
       jenis_barang, jumlah_diterima, satuan, catatan,
-      received_at, updated_at, sync_status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent')
+      received_at, updated_at, deleted_at, sync_status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent')
     ON CONFLICT(client_id) DO UPDATE SET
       kebutuhan_client_id = excluded.kebutuhan_client_id,
       jenis_barang = excluded.jenis_barang,
@@ -269,26 +351,49 @@ function createApp(dbPath) {
       satuan = excluded.satuan,
       catatan = excluded.catatan,
       updated_at = excluded.updated_at,
+      deleted_at = excluded.deleted_at,
       sync_status = 'sent'
     WHERE excluded.updated_at >= penerimaan_bantuan.updated_at
+      AND penerimaan_bantuan.account_phone = excluded.account_phone
   `);
 
   const upsertPenyaluran = db.prepare(`
     INSERT INTO penyaluran_bantuan (
       client_id, id, account_phone, nama_penerima,
-      jenis_barang, jumlah, satuan, foto_path,
-      tanggal, updated_at, sync_status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent')
+      jenis_barang, jumlah, satuan, foto_path, foto_url,
+      tanggal, updated_at, deleted_at, sync_status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent')
     ON CONFLICT(client_id) DO UPDATE SET
       nama_penerima = excluded.nama_penerima,
       jenis_barang = excluded.jenis_barang,
       jumlah = excluded.jumlah,
       satuan = excluded.satuan,
       foto_path = excluded.foto_path,
+      foto_url = COALESCE(excluded.foto_url, penyaluran_bantuan.foto_url),
       updated_at = excluded.updated_at,
+      deleted_at = excluded.deleted_at,
       sync_status = 'sent'
     WHERE excluded.updated_at >= penyaluran_bantuan.updated_at
+      AND penyaluran_bantuan.account_phone = excluded.account_phone
   `);
+
+  const softDeleteStmt = {
+    kebutuhan: db.prepare(`
+      UPDATE kebutuhan
+      SET deleted_at = ?, updated_at = ?
+      WHERE client_id = ? AND account_phone = ? AND updated_at <= ?
+    `),
+    penerimaan: db.prepare(`
+      UPDATE penerimaan_bantuan
+      SET deleted_at = ?, updated_at = ?
+      WHERE client_id = ? AND account_phone = ? AND updated_at <= ?
+    `),
+    penyaluran: db.prepare(`
+      UPDATE penyaluran_bantuan
+      SET deleted_at = ?, updated_at = ?
+      WHERE client_id = ? AND account_phone = ? AND updated_at <= ?
+    `),
+  };
 
   app.post('/api/sync', requireAuth, (req, res) => {
     const phone = req.user.phone;
@@ -301,16 +406,23 @@ function createApp(dbPath) {
     const penyaluranList = Array.isArray(req.body?.penyaluran)
       ? req.body.penyaluran
       : [];
+    const deletedInput =
+      req.body?.deleted && typeof req.body.deleted === 'object'
+        ? req.body.deleted
+        : {};
 
     const now = Date.now();
     let syncedKebutuhan = 0;
     let syncedPenerimaan = 0;
     let syncedPenyaluran = 0;
+    let syncedDeleted = 0;
 
     db.exec('BEGIN');
     try {
       for (const item of kebutuhanList) {
         if (!item?.client_id || !item?.title) continue;
+        const createdAt = Number(item.created_at) || now;
+        const updatedAt = Number(item.updated_at) || createdAt;
         upsertKebutuhan.run(
           String(item.client_id),
           String(item.id || item.client_id),
@@ -322,10 +434,12 @@ function createApp(dbPath) {
           String(item.note || ''),
           item.has_photo ? 1 : 0,
           item.photo_path ? String(item.photo_path) : null,
+          item.photo_url ? String(item.photo_url) : null,
           Number(item.latitude) || -0.9471,
           Number(item.longitude) || 100.4172,
-          Number(item.created_at) || now,
-          Number(item.updated_at) || Number(item.created_at) || now,
+          createdAt,
+          updatedAt,
+          parseOptionalTimestamp(item.deleted_at),
           String(item.posko_name || req.user.posko_name || 'Posko Demo')
         );
         syncedKebutuhan++;
@@ -333,6 +447,8 @@ function createApp(dbPath) {
 
       for (const recv of penerimaanList) {
         if (!recv?.client_id || !recv?.jenis_barang) continue;
+        const receivedAt = Number(recv.received_at) || now;
+        const updatedAt = Number(recv.updated_at) || receivedAt;
         upsertPenerimaan.run(
           String(recv.client_id),
           String(recv.id || recv.client_id),
@@ -342,14 +458,17 @@ function createApp(dbPath) {
           Number(recv.jumlah_diterima) || 0,
           String(recv.satuan || 'unit'),
           String(recv.catatan || ''),
-          Number(recv.received_at) || now,
-          Number(recv.updated_at) || Number(recv.received_at) || now
+          receivedAt,
+          updatedAt,
+          parseOptionalTimestamp(recv.deleted_at)
         );
         syncedPenerimaan++;
       }
 
       for (const dist of penyaluranList) {
         if (!dist?.client_id || !dist?.jenis_barang) continue;
+        const tanggal = Number(dist.tanggal) || now;
+        const updatedAt = Number(dist.updated_at) || tanggal;
         upsertPenyaluran.run(
           String(dist.client_id),
           String(dist.id || dist.client_id),
@@ -359,10 +478,39 @@ function createApp(dbPath) {
           Number(dist.jumlah) || 0,
           String(dist.satuan || 'unit'),
           dist.foto_path ? String(dist.foto_path) : null,
-          Number(dist.tanggal) || now,
-          Number(dist.updated_at) || Number(dist.tanggal) || now
+          dist.foto_url ? String(dist.foto_url) : null,
+          tanggal,
+          updatedAt,
+          parseOptionalTimestamp(dist.deleted_at)
         );
         syncedPenyaluran++;
+      }
+
+      for (const entity of ['kebutuhan', 'penerimaan', 'penyaluran']) {
+        const list = Array.isArray(deletedInput[entity])
+          ? deletedInput[entity]
+          : [];
+        for (const entry of list) {
+          const clientId =
+            typeof entry === 'string' ? entry : entry?.client_id;
+          if (!clientId) continue;
+          const deletedAt =
+            parseOptionalTimestamp(
+              typeof entry === 'object' ? entry.deleted_at : null
+            ) || now;
+          const updatedAt =
+            parseOptionalTimestamp(
+              typeof entry === 'object' ? entry.updated_at : null
+            ) || deletedAt;
+          const result = softDeleteStmt[entity].run(
+            deletedAt,
+            updatedAt,
+            String(clientId),
+            phone,
+            updatedAt
+          );
+          syncedDeleted += result.changes;
+        }
       }
 
       db.prepare(
@@ -387,9 +535,153 @@ function createApp(dbPath) {
         kebutuhan: syncedKebutuhan,
         penerimaan: syncedPenerimaan,
         penyaluran: syncedPenyaluran,
+        deleted: syncedDeleted,
         total: syncedKebutuhan + syncedPenerimaan + syncedPenyaluran,
       },
     });
+  });
+
+  // Pull sinkronisasi dua arah: ambil perubahan sejak timestamp `since` (termasuk soft-delete)
+  app.get('/api/sync', requireAuth, (req, res) => {
+    const rawSince = req.query.since;
+    let since = 0;
+    if (rawSince !== undefined && rawSince !== '') {
+      const parsed = Number(rawSince);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        return res.status(400).json({
+          ok: false,
+          message: 'Parameter since harus berupa angka timestamp >= 0.',
+        });
+      }
+      since = Math.trunc(parsed);
+    }
+
+    const phone = req.user.phone;
+    const serverTime = Date.now();
+
+    const kebutuhan = db
+      .prepare(
+        `SELECT * FROM kebutuhan
+         WHERE account_phone = ? AND updated_at > ?
+         ORDER BY updated_at ASC`
+      )
+      .all(phone, since);
+    const penerimaan = db
+      .prepare(
+        `SELECT * FROM penerimaan_bantuan
+         WHERE account_phone = ? AND updated_at > ?
+         ORDER BY updated_at ASC`
+      )
+      .all(phone, since);
+    const penyaluran = db
+      .prepare(
+        `SELECT * FROM penyaluran_bantuan
+         WHERE account_phone = ? AND updated_at > ?
+         ORDER BY updated_at ASC`
+      )
+      .all(phone, since);
+
+    return res.json({
+      ok: true,
+      since,
+      server_time: serverTime,
+      data: {
+        kebutuhan,
+        penerimaan,
+        penyaluran,
+      },
+    });
+  });
+
+  // --- UPLOAD & AKSES FOTO BUKTI (MAKS 1 MB, TERAUTENTIKASI) ---
+
+  app.post('/api/uploads', requireAuth, (req, res) => {
+    handlePhotoUploadFields(req, res, (err) => {
+      if (err) {
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(413).json({
+            ok: false,
+            message: 'Ukuran foto maksimal 1 MB.',
+          });
+        }
+        return res.status(err.statusCode || 400).json({
+          ok: false,
+          message: err.message || 'Gagal memproses file foto.',
+        });
+      }
+
+      const uploaded = req.files?.file?.[0] || req.files?.photo?.[0];
+      if (!uploaded || !uploaded.buffer || uploaded.size === 0) {
+        return res.status(400).json({
+          ok: false,
+          message: 'File foto wajib dikirim pada field "file" atau "photo".',
+        });
+      }
+
+      const meta = resolveImageMeta(uploaded);
+      if (!meta) {
+        return res.status(400).json({
+          ok: false,
+          message: 'Format foto harus JPG, PNG, atau WEBP.',
+        });
+      }
+
+      const filename = `${Date.now()}-${crypto.randomUUID()}${meta.ext}`;
+      const targetPath = path.resolve(uploadDir, filename);
+
+      try {
+        fs.writeFileSync(targetPath, uploaded.buffer);
+        const now = Date.now();
+        db.prepare(
+          `INSERT INTO uploads (filename, account_phone, mime_type, size, created_at)
+           VALUES (?, ?, ?, ?, ?)`
+        ).run(filename, req.user.phone, meta.mimeType, uploaded.size, now);
+
+        return res.status(201).json({
+          ok: true,
+          file: {
+            filename,
+            mime_type: meta.mimeType,
+            size: uploaded.size,
+            url: `/uploads/${filename}`,
+            created_at: now,
+          },
+        });
+      } catch (writeErr) {
+        if (fs.existsSync(targetPath)) {
+          fs.unlinkSync(targetPath);
+        }
+        return res.status(500).json({
+          ok: false,
+          message: `Gagal menyimpan file foto: ${writeErr.message}`,
+        });
+      }
+    });
+  });
+
+  app.get('/uploads/:filename', requireAuth, (req, res) => {
+    const safeName = path.basename(req.params.filename || '');
+    const record = db
+      .prepare(
+        'SELECT * FROM uploads WHERE filename = ? AND account_phone = ?'
+      )
+      .get(safeName, req.user.phone);
+
+    if (!record) {
+      return res
+        .status(404)
+        .json({ ok: false, message: 'Foto tidak ditemukan.' });
+    }
+
+    const filePath = path.resolve(uploadDir, safeName);
+    if (!fs.existsSync(filePath)) {
+      return res
+        .status(404)
+        .json({ ok: false, message: 'Berkas foto tidak tersedia di server.' });
+    }
+
+    res.type(record.mime_type);
+    return res.sendFile(filePath);
   });
 
   // --- ENDPOINT INSPEKSI DATA PER ENTITAS & REKAP STOK ---
@@ -397,63 +689,82 @@ function createApp(dbPath) {
   app.get('/api/kebutuhan', requireAuth, (req, res) => {
     const rows = db
       .prepare(
-        'SELECT * FROM kebutuhan WHERE account_phone = ? ORDER BY created_at DESC'
+        `SELECT * FROM kebutuhan
+         WHERE account_phone = ? AND deleted_at IS NULL
+         ORDER BY created_at DESC`
       )
       .all(req.user.phone);
     res.json({ ok: true, count: rows.length, data: rows });
   });
 
   app.delete('/api/kebutuhan/:clientId', requireAuth, (req, res) => {
+    const now = Date.now();
     const result = db
       .prepare(
-        'DELETE FROM kebutuhan WHERE client_id = ? AND account_phone = ?'
+        `UPDATE kebutuhan
+         SET deleted_at = ?, updated_at = ?
+         WHERE client_id = ? AND account_phone = ? AND deleted_at IS NULL`
       )
-      .run(req.params.clientId, req.user.phone);
-    res.json({ ok: true, deleted: result.changes });
+      .run(now, now, req.params.clientId, req.user.phone);
+    res.json({ ok: true, deleted: result.changes, deleted_at: now });
   });
 
   app.get('/api/penerimaan', requireAuth, (req, res) => {
     const rows = db
       .prepare(
-        'SELECT * FROM penerimaan_bantuan WHERE account_phone = ? ORDER BY received_at DESC'
+        `SELECT * FROM penerimaan_bantuan
+         WHERE account_phone = ? AND deleted_at IS NULL
+         ORDER BY received_at DESC`
       )
       .all(req.user.phone);
     res.json({ ok: true, count: rows.length, data: rows });
   });
 
   app.delete('/api/penerimaan/:clientId', requireAuth, (req, res) => {
+    const now = Date.now();
     const result = db
       .prepare(
-        'DELETE FROM penerimaan_bantuan WHERE client_id = ? AND account_phone = ?'
+        `UPDATE penerimaan_bantuan
+         SET deleted_at = ?, updated_at = ?
+         WHERE client_id = ? AND account_phone = ? AND deleted_at IS NULL`
       )
-      .run(req.params.clientId, req.user.phone);
-    res.json({ ok: true, deleted: result.changes });
+      .run(now, now, req.params.clientId, req.user.phone);
+    res.json({ ok: true, deleted: result.changes, deleted_at: now });
   });
 
   app.get('/api/penyaluran', requireAuth, (req, res) => {
     const rows = db
       .prepare(
-        'SELECT * FROM penyaluran_bantuan WHERE account_phone = ? ORDER BY tanggal DESC'
+        `SELECT * FROM penyaluran_bantuan
+         WHERE account_phone = ? AND deleted_at IS NULL
+         ORDER BY tanggal DESC`
       )
       .all(req.user.phone);
     res.json({ ok: true, count: rows.length, data: rows });
   });
 
   app.delete('/api/penyaluran/:clientId', requireAuth, (req, res) => {
+    const now = Date.now();
     const result = db
       .prepare(
-        'DELETE FROM penyaluran_bantuan WHERE client_id = ? AND account_phone = ?'
+        `UPDATE penyaluran_bantuan
+         SET deleted_at = ?, updated_at = ?
+         WHERE client_id = ? AND account_phone = ? AND deleted_at IS NULL`
       )
-      .run(req.params.clientId, req.user.phone);
-    res.json({ ok: true, deleted: result.changes });
+      .run(now, now, req.params.clientId, req.user.phone);
+    res.json({ ok: true, deleted: result.changes, deleted_at: now });
   });
 
   app.get('/api/stok', requireAuth, (req, res) => {
     const received = db
-      .prepare('SELECT * FROM penerimaan_bantuan WHERE account_phone = ?')
+      .prepare(
+        'SELECT * FROM penerimaan_bantuan WHERE account_phone = ? AND deleted_at IS NULL'
+      )
       .all(req.user.phone);
     const distributed = db
-      .prepare('SELECT * FROM penyaluran_bantuan WHERE account_phone = ?')
+      .prepare(
+        'SELECT * FROM penyaluran_bantuan WHERE account_phone = ? AND deleted_at IS NULL'
+      )
       .all(req.user.phone);
 
     const byKey = new Map();

@@ -10,6 +10,7 @@ import 'package:first_project/data/distribution_repository.dart';
 import 'package:first_project/data/item_repository.dart';
 import 'package:first_project/data/penerimaan_repository.dart';
 import 'package:first_project/data/sync_log_repository.dart';
+import 'package:first_project/data/sync_meta_repository.dart';
 import 'package:first_project/main.dart';
 import 'package:first_project/models/item.dart';
 import 'package:first_project/models/penerimaan.dart';
@@ -361,7 +362,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path == '/api/sync') {
+        if (request.url.path == '/api/sync' && request.method == 'POST') {
           expect(
             request.headers['Authorization'],
             'Bearer mock-bearer-token',
@@ -378,6 +379,16 @@ void main() {
                 'penerimaan': rec,
                 'penyaluran': dis,
               },
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/sync' && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'ok': true,
+              'server_time': 1,
+              'data': {'kebutuhan': [], 'penerimaan': [], 'penyaluran': []},
             }),
             200,
           );
@@ -410,6 +421,138 @@ void main() {
       expect(SyncLogRepository.instance.logs.first.isSuccess, isTrue);
 
       itemRepo.remove(testItem.id);
+      AppState.instance.setOnline(false);
+    });
+
+    test('pull sync menggabungkan perubahan server & mengirim tombstone hapus',
+        () async {
+      Map<String, dynamic>? pushed;
+      var pullSince = '';
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/auth/login') {
+          return http.Response(
+            jsonEncode({'ok': true, 'token': 'mock-bearer-token'}),
+            200,
+          );
+        }
+        if (request.url.path == '/api/sync' && request.method == 'POST') {
+          pushed = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'ok': true,
+              'summary': {'kebutuhan': 0, 'penerimaan': 0, 'penyaluran': 0},
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/sync' && request.method == 'GET') {
+          pullSince = request.url.queryParameters['since'] ?? '';
+          return http.Response(
+            jsonEncode({
+              'ok': true,
+              'server_time': 9000000000000,
+              'data': {
+                'kebutuhan': [
+                  {
+                    'client_id': 'need-remote-1',
+                    'id': 'remote-1',
+                    'title': 'Tenda Pleton',
+                    'quantity': 3,
+                    'unit': 'unit',
+                    'urgency': 'tinggi',
+                    'note': '',
+                    'has_photo': 1,
+                    'photo_path': '/data/hp-lain/foto.jpg',
+                    'photo_url': '/uploads/remote.jpg',
+                    'latitude': -0.9,
+                    'longitude': 100.4,
+                    'created_at': 1000,
+                    'updated_at': 2000,
+                    'deleted_at': null,
+                    'posko_name': 'Posko Demo',
+                  },
+                ],
+                'penerimaan': [],
+                'penyaluran': [],
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      ApiService.instance.setClientForTest(mockClient);
+      addTearDown(ApiService.instance.resetClientForTest);
+
+      final itemRepo = ItemRepository.instance;
+      itemRepo.markAllSynced();
+      AppState.instance.setOnline(true);
+
+      // Hapus lokal → tombstone harus ikut terkirim di POST /api/sync.
+      final doomed = Item(
+        id: 'doomed-1',
+        clientId: 'need-doomed-1',
+        title: 'Terpal',
+        quantity: 1,
+        unit: 'lembar',
+        urgency: Urgency.sedang,
+        createdAt: DateTime.now(),
+        syncStatus: SyncStatus.sent,
+      );
+      itemRepo.add(doomed);
+      itemRepo.remove(doomed.id);
+      expect(
+        SyncMetaRepository.instance
+            .hasTombstone(SyncMetaRepository.entityKebutuhan, 'need-doomed-1'),
+        isTrue,
+      );
+
+      final ok = await AppState.instance.syncNow();
+      expect(ok, isTrue);
+
+      final deleted = (pushed!['deleted'] as Map<String, dynamic>)['kebutuhan']
+          as List<dynamic>;
+      expect(
+        deleted.any((e) => (e as Map)['client_id'] == 'need-doomed-1'),
+        isTrue,
+      );
+      expect(
+        SyncMetaRepository.instance
+            .hasTombstone(SyncMetaRepository.entityKebutuhan, 'need-doomed-1'),
+        isFalse,
+      );
+
+      // Data server masuk ke repositori lokal dengan URL foto server,
+      // tanpa memakai path foto milik HP lain.
+      final pulled = itemRepo.items
+          .where((e) => e.clientId == 'need-remote-1')
+          .toList();
+      expect(pulled, hasLength(1));
+      expect(pulled.first.syncStatus, SyncStatus.sent);
+      expect(pulled.first.photoUrl, '/uploads/remote.jpg');
+      expect(pulled.first.photoPath, isNull);
+      expect(pullSince, isNotEmpty);
+
+      // Soft delete dari server menghapus data lokal.
+      itemRepo.mergeRemote([
+        {
+          'client_id': 'need-remote-1',
+          'id': 'remote-1',
+          'title': 'Tenda Pleton',
+          'quantity': 3,
+          'unit': 'unit',
+          'urgency': 'tinggi',
+          'created_at': 1000,
+          'updated_at': 3000,
+          'deleted_at': 3000,
+        },
+      ]);
+      expect(
+        itemRepo.items.any((e) => e.clientId == 'need-remote-1'),
+        isFalse,
+      );
+
       AppState.instance.setOnline(false);
     });
 

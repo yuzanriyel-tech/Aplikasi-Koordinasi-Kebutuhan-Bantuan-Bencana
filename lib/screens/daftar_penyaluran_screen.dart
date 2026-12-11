@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../data/distribution_repository.dart';
@@ -10,6 +8,7 @@ import '../services/notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_photo.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_bottom_nav.dart';
 import '../widgets/posko_dialog.dart';
@@ -169,16 +168,16 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
       ),
     );
 
-    if (p.fotoPath == null) return ikon;
+    if (!p.adaFoto) return ikon;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: Image.file(
-        File(p.fotoPath!),
+      child: AppPhoto(
+        localPath: p.fotoPath,
+        remoteUrl: p.fotoUrl,
         width: 52,
         height: 52,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => ikon,
+        fallback: ikon,
       ),
     );
   }

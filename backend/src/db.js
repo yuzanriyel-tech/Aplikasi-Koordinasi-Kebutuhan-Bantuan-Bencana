@@ -2,9 +2,73 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const bcrypt = require('bcryptjs');
+
+const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS || 10);
+
+function legacySha256(raw) {
+  return crypto.createHash('sha256').update(String(raw)).digest('hex');
+}
+
+function normalizePasswordInput({ password, password_hash } = {}) {
+  if (
+    password_hash !== undefined &&
+    password_hash !== null &&
+    String(password_hash).trim() !== ''
+  ) {
+    return String(password_hash).trim();
+  }
+  if (password !== undefined && password !== null && String(password) !== '') {
+    return legacySha256(password);
+  }
+  return '';
+}
+
+function hashNormalizedPassword(normalized) {
+  return bcrypt.hashSync(String(normalized), BCRYPT_ROUNDS);
+}
 
 function hashPassword(raw) {
-  return crypto.createHash('sha256').update(String(raw)).digest('hex');
+  return hashNormalizedPassword(legacySha256(raw));
+}
+
+function isBcryptHash(value) {
+  return typeof value === 'string' && /^\$2[aby]\$\d{2}\$/.test(value);
+}
+
+function verifyPassword(storedHash, credentials = {}) {
+  const candidate = normalizePasswordInput(credentials);
+  if (!candidate || !storedHash) {
+    return { valid: false, needsUpgrade: false, upgradedHash: null };
+  }
+
+  if (isBcryptHash(storedHash)) {
+    return {
+      valid: bcrypt.compareSync(candidate, storedHash),
+      needsUpgrade: false,
+      upgradedHash: null,
+    };
+  }
+
+  // Kompatibilitas akun lama berformat SHA-256 agar otomatis ter-upgrade ke bcrypt saat login
+  const storedBuf = Buffer.from(String(storedHash), 'utf8');
+  const candBuf = Buffer.from(candidate, 'utf8');
+  const valid =
+    storedBuf.length === candBuf.length &&
+    crypto.timingSafeEqual(storedBuf, candBuf);
+
+  return {
+    valid,
+    needsUpgrade: valid,
+    upgradedHash: valid ? hashNormalizedPassword(candidate) : null,
+  };
+}
+
+function ensureColumn(db, tableName, columnName, columnDef) {
+  const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
+  if (!cols.some((col) => col.name === columnName)) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef};`);
+  }
 }
 
 function openDatabase(dbPath) {
@@ -44,10 +108,12 @@ function openDatabase(dbPath) {
       note TEXT NOT NULL DEFAULT '',
       has_photo INTEGER NOT NULL DEFAULT 0,
       photo_path TEXT,
+      photo_url TEXT,
       latitude REAL NOT NULL,
       longitude REAL NOT NULL,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
+      deleted_at INTEGER,
       sync_status TEXT NOT NULL DEFAULT 'sent',
       posko_name TEXT NOT NULL DEFAULT 'Posko Demo'
     );
@@ -63,6 +129,7 @@ function openDatabase(dbPath) {
       catatan TEXT NOT NULL DEFAULT '',
       received_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
+      deleted_at INTEGER,
       sync_status TEXT NOT NULL DEFAULT 'sent'
     );
 
@@ -75,8 +142,10 @@ function openDatabase(dbPath) {
       jumlah INTEGER NOT NULL,
       satuan TEXT NOT NULL,
       foto_path TEXT,
+      foto_url TEXT,
       tanggal INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
+      deleted_at INTEGER,
       sync_status TEXT NOT NULL DEFAULT 'sent'
     );
 
@@ -88,6 +157,30 @@ function openDatabase(dbPath) {
       penerimaan_count INTEGER NOT NULL DEFAULT 0,
       penyaluran_count INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS uploads (
+      filename TEXT PRIMARY KEY,
+      account_phone TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+  `);
+
+  // Migrasi aman untuk database lama yang sudah ada sebelumnya
+  ensureColumn(db, 'kebutuhan', 'photo_url', 'TEXT');
+  ensureColumn(db, 'kebutuhan', 'deleted_at', 'INTEGER');
+  ensureColumn(db, 'penerimaan_bantuan', 'deleted_at', 'INTEGER');
+  ensureColumn(db, 'penyaluran_bantuan', 'foto_url', 'TEXT');
+  ensureColumn(db, 'penyaluran_bantuan', 'deleted_at', 'INTEGER');
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_kebutuhan_account_updated
+      ON kebutuhan(account_phone, updated_at);
+    CREATE INDEX IF NOT EXISTS idx_penerimaan_account_updated
+      ON penerimaan_bantuan(account_phone, updated_at);
+    CREATE INDEX IF NOT EXISTS idx_penyaluran_account_updated
+      ON penyaluran_bantuan(account_phone, updated_at);
   `);
 
   // Seed akun demo default sesuai PRD & aplikasi Flutter (081234567890 / password123)
@@ -115,4 +208,11 @@ function openDatabase(dbPath) {
   return db;
 }
 
-module.exports = { openDatabase, hashPassword };
+module.exports = {
+  openDatabase,
+  hashPassword,
+  hashNormalizedPassword,
+  normalizePasswordInput,
+  verifyPassword,
+  isBcryptHash,
+};

@@ -8,6 +8,7 @@ import '../models/penyaluran.dart';
 import '../models/stok_barang.dart';
 import 'penerimaan_repository.dart';
 import 'posko_database.dart';
+import 'sync_meta_repository.dart';
 
 /// Repositori distribusi & rekap stok posko (Modul E — FR-27 s.d. FR-31).
 ///
@@ -131,6 +132,7 @@ class DistributionRepository extends ChangeNotifier {
       updatedAt: DateTime.now(),
       syncStatus: SyncStatus.pending,
       fotoPath: baru.fotoPath,
+      fotoUrl: baru.fotoUrl,
     );
     _riwayat[idx] = preserved;
     unawaited(_upsert(preserved));
@@ -138,19 +140,111 @@ class DistributionRepository extends ChangeNotifier {
   }
 
   void remove(Penyaluran p) {
-    _riwayat.removeWhere((e) => e.id == p.id);
+    final index = _riwayat.indexWhere((e) => e.id == p.id);
+    if (index != -1) {
+      SyncMetaRepository.instance.addTombstone(
+        SyncMetaRepository.entityPenyaluran,
+        _riwayat[index].clientId,
+      );
+      _riwayat.removeAt(index);
+    }
     unawaited(_delete(p.id));
     notifyListeners();
   }
 
+  /// Penyaluran dengan foto lokal yang belum diunggah ke server.
+  List<Penyaluran> get itemsNeedingPhotoUpload =>
+      _riwayat.where((p) => p.perluUnggahFoto).toList(growable: false);
+
+  /// Menyimpan URL foto server tanpa mengubah `updatedAt`; yang sudah `sent`
+  /// kembali `pending` agar `foto_url` ikut terkirim.
+  void attachPhotoUrl(String clientId, String url) {
+    final index = _riwayat.indexWhere((e) => e.clientId == clientId);
+    if (index == -1) return;
+    final current = _riwayat[index];
+    final updated = current.copyWith(
+      fotoUrl: url,
+      updatedAt: current.updatedAt,
+      syncStatus:
+          current.syncStatus == SyncStatus.sent ? SyncStatus.pending : null,
+    );
+    _riwayat[index] = updated;
+    unawaited(_upsert(updated));
+    notifyListeners();
+  }
+
+  /// Menandai data yang baru saja terkirim sebagai `sent` (lewati yang diubah saat pengiriman).
+  int markSynced(Iterable<Penyaluran> pushed) {
+    var synced = 0;
+    for (final sent in pushed) {
+      final i = _riwayat.indexWhere((e) => e.clientId == sent.clientId);
+      if (i == -1) continue;
+      final current = _riwayat[i];
+      if (current.updatedAt != sent.updatedAt) continue;
+      _riwayat[i] = current.copyWith(
+        syncStatus: SyncStatus.sent,
+        updatedAt: current.updatedAt,
+      );
+      unawaited(_upsert(_riwayat[i]));
+      synced++;
+    }
+    if (synced > 0) notifyListeners();
+    return synced;
+  }
+
+  /// Menggabungkan perubahan dari `GET /api/sync` (last-write-wins berdasar `updated_at`).
+  int mergeRemote(List<Map<String, dynamic>> rows) {
+    var changed = 0;
+    for (final row in rows) {
+      final clientId = row['client_id']?.toString();
+      if (clientId == null) continue;
+      if (SyncMetaRepository.instance
+          .hasTombstone(SyncMetaRepository.entityPenyaluran, clientId)) {
+        continue;
+      }
+      final remoteUpdated = (row['updated_at'] as num?)?.toInt() ?? 0;
+      final deleted = row['deleted_at'] != null;
+      final index = _riwayat.indexWhere((e) => e.clientId == clientId);
+      final local = index == -1 ? null : _riwayat[index];
+      final localUpdated = local?.updatedAt.millisecondsSinceEpoch ?? 0;
+
+      if (deleted) {
+        if (local != null && remoteUpdated >= localUpdated) {
+          _riwayat.removeAt(index);
+          unawaited(_delete(local.id));
+          changed++;
+        }
+        continue;
+      }
+
+      if (local != null && remoteUpdated <= localUpdated) continue;
+      try {
+        final merged = Penyaluran.fromServerMap(row, local: local);
+        if (local == null) {
+          _riwayat.add(merged);
+        } else {
+          _riwayat[index] = merged;
+        }
+        unawaited(_upsert(merged));
+        changed++;
+      } catch (_) {
+        // Baris server tidak valid: lewati.
+      }
+    }
+    if (changed > 0) {
+      _riwayat.sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      notifyListeners();
+    }
+    return changed;
+  }
+
   int markAllSynced() {
     var synced = 0;
-    final now = DateTime.now();
     for (var i = 0; i < _riwayat.length; i++) {
       if (_riwayat[i].syncStatus != SyncStatus.sent) {
         _riwayat[i] = _riwayat[i].copyWith(
           syncStatus: SyncStatus.sent,
-          updatedAt: now,
+          updatedAt: _riwayat[i].updatedAt,
         );
         unawaited(_upsert(_riwayat[i]));
         synced++;

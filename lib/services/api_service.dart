@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../data/sync_meta_repository.dart';
 import '../models/item.dart';
 import '../models/penerimaan.dart';
 import '../models/penyaluran.dart';
@@ -27,6 +29,45 @@ class ApiSyncResult {
   int get totalSynced => syncedKebutuhan + syncedPenerimaan + syncedPenyaluran;
 }
 
+/// Hasil unggah satu foto ke `POST /api/uploads`.
+class PhotoUploadResult {
+  /// URL relatif server (`/uploads/...`); null jika gagal.
+  final String? url;
+
+  /// `true` jika wajar dicoba lagi nanti (jaringan/server); `false` jika file tidak layak diunggah.
+  final bool retryable;
+  final String message;
+
+  const PhotoUploadResult({
+    this.url,
+    this.retryable = true,
+    this.message = '',
+  });
+
+  bool get ok => url != null;
+}
+
+/// Hasil tarik perubahan dari server (`GET /api/sync?since=`).
+class ApiPullResult {
+  final bool success;
+  final String message;
+  final int serverTime;
+  final List<Map<String, dynamic>> kebutuhan;
+  final List<Map<String, dynamic>> penerimaan;
+  final List<Map<String, dynamic>> penyaluran;
+
+  const ApiPullResult({
+    required this.success,
+    required this.message,
+    this.serverTime = 0,
+    this.kebutuhan = const [],
+    this.penerimaan = const [],
+    this.penyaluran = const [],
+  });
+
+  int get totalRows => kebutuhan.length + penerimaan.length + penyaluran.length;
+}
+
 /// Klien REST API mandiri PoskoSync (HTTP/HTTPS ke server Node.js + SQLite).
 ///
 /// Default URL memakai `--dart-define=API_BASE_URL=...` atau `http://127.0.0.1:3000`
@@ -42,6 +83,10 @@ class ApiService extends ChangeNotifier {
   );
 
   static const Duration _timeout = Duration(seconds: 6);
+  static const Duration _uploadTimeout = Duration(seconds: 30);
+
+  /// Batas ukuran foto di server (PRD: maks 1 MB).
+  static const int maxPhotoBytes = 1024 * 1024;
 
   String _baseUrl = _normalizeUrl(_envBaseUrl);
   String? _token;
@@ -84,6 +129,14 @@ class ApiService extends ChangeNotifier {
   }
 
   Uri _uri(String path) => Uri.parse('$_baseUrl$path');
+
+  /// Mengubah URL relatif server (`/uploads/x.jpg`) menjadi URL absolut.
+  String absoluteUrl(String pathOrUrl) =>
+      pathOrUrl.startsWith('http') ? pathOrUrl : '$_baseUrl$pathOrUrl';
+
+  /// Header untuk memuat foto server (`GET /uploads/:filename` wajib Bearer token).
+  Map<String, String> get imageHeaders =>
+      hasToken ? {'Authorization': 'Bearer $_token'} : const {};
 
   Map<String, String> _headers({bool auth = false}) => {
         'Content-Type': 'application/json',
@@ -204,6 +257,7 @@ class ApiService extends ChangeNotifier {
     required List<Item> kebutuhan,
     required List<PenerimaanBantuan> penerimaan,
     required List<Penyaluran> penyaluran,
+    List<SyncTombstone> tombstones = const [],
   }) async {
     final authed = await ensureAuthenticated(account);
     if (!authed) {
@@ -215,10 +269,27 @@ class ApiService extends ChangeNotifier {
     }
 
     try {
+      // Path foto lokal HP tidak berguna bagi server/perangkat lain: kirim null,
+      // yang dipakai adalah `photo_url` / `foto_url` hasil unggah.
       final payload = {
-        'kebutuhan': kebutuhan.map((e) => e.toMap()).toList(growable: false),
+        'kebutuhan': kebutuhan
+            .map((e) => {...e.toMap(), 'photo_path': null})
+            .toList(growable: false),
         'penerimaan': penerimaan.map((e) => e.toMap()).toList(growable: false),
-        'penyaluran': penyaluran.map((e) => e.toMap()).toList(growable: false),
+        'penyaluran': penyaluran
+            .map((e) => {...e.toMap(), 'foto_path': null})
+            .toList(growable: false),
+        'deleted': {
+          for (final entity in const [
+            SyncMetaRepository.entityKebutuhan,
+            SyncMetaRepository.entityPenerimaan,
+            SyncMetaRepository.entityPenyaluran,
+          ])
+            entity: tombstones
+                .where((t) => t.entity == entity)
+                .map((t) => t.toPayload())
+                .toList(growable: false),
+        },
       };
 
       final res = await _client
@@ -270,6 +341,134 @@ class ApiService extends ChangeNotifier {
         success: false,
         message:
             'Gagal menghubungi server ($_baseUrl). Data tetap aman di antrean lokal.',
+      );
+    }
+  }
+
+  /// Mengunggah foto lokal ke server (`POST /api/uploads`, multipart field `file`).
+  Future<PhotoUploadResult> uploadPhoto(
+    PoskoAccount account,
+    String localPath,
+  ) async {
+    if (kIsWeb) {
+      return const PhotoUploadResult(
+        retryable: false,
+        message: 'Unggah foto dari file lokal tidak didukung di web.',
+      );
+    }
+    try {
+      final file = File(localPath);
+      if (!await file.exists()) {
+        return const PhotoUploadResult(
+          retryable: false,
+          message: 'File foto lokal tidak ditemukan.',
+        );
+      }
+      if (await file.length() > maxPhotoBytes) {
+        return const PhotoUploadResult(
+          retryable: false,
+          message: 'Foto lebih dari 1 MB.',
+        );
+      }
+      if (!await ensureAuthenticated(account)) {
+        return PhotoUploadResult(
+          message: 'Tidak dapat terhubung ke server ($_baseUrl).',
+        );
+      }
+
+      final request = http.MultipartRequest('POST', _uri('/api/uploads'))
+        ..headers['Authorization'] = 'Bearer $_token'
+        ..files.add(await http.MultipartFile.fromPath('file', localPath));
+      final streamed = await _client.send(request).timeout(_uploadTimeout);
+      final res = await http.Response.fromStream(streamed);
+
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final url = (body['file'] as Map<String, dynamic>?)?['url'] as String?;
+        if (url != null && url.isNotEmpty) {
+          return PhotoUploadResult(url: url, message: 'Foto terunggah.');
+        }
+        return const PhotoUploadResult(message: 'Respons unggah tidak valid.');
+      }
+      if (res.statusCode == 401) {
+        _token = null;
+        return const PhotoUploadResult(message: 'Sesi token server kedaluwarsa.');
+      }
+      if (res.statusCode == 413 || res.statusCode == 400) {
+        return PhotoUploadResult(
+          retryable: false,
+          message: 'Server menolak foto (status ${res.statusCode}).',
+        );
+      }
+      return PhotoUploadResult(
+        message: 'Unggah foto gagal (status ${res.statusCode}).',
+      );
+    } on TimeoutException {
+      return const PhotoUploadResult(message: 'Unggah foto melewati batas waktu.');
+    } catch (_) {
+      return const PhotoUploadResult(message: 'Gagal mengunggah foto.');
+    }
+  }
+
+  /// Menarik perubahan server sejak [since] (`GET /api/sync?since=`), termasuk
+  /// data bertanda `deleted_at`. [since] adalah `server_time` pull sebelumnya.
+  Future<ApiPullResult> pullChanges({
+    required PoskoAccount account,
+    required int since,
+  }) async {
+    if (!await ensureAuthenticated(account)) {
+      return ApiPullResult(
+        success: false,
+        message: 'Tidak dapat terhubung ke server ($_baseUrl).',
+      );
+    }
+    try {
+      final res = await _client
+          .get(
+            Uri.parse('$_baseUrl/api/sync')
+                .replace(queryParameters: {'since': '$since'}),
+            headers: _headers(auth: true),
+          )
+          .timeout(_timeout);
+
+      if (res.statusCode == 401) {
+        _token = null;
+        return const ApiPullResult(
+          success: false,
+          message: 'Sesi token server kedaluwarsa.',
+        );
+      }
+      if (res.statusCode != 200) {
+        return ApiPullResult(
+          success: false,
+          message: 'Tarik data: server merespons status ${res.statusCode}.',
+        );
+      }
+
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final data = (body['data'] as Map<String, dynamic>?) ?? const {};
+      List<Map<String, dynamic>> rows(String key) => ((data[key] as List?) ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(growable: false);
+
+      return ApiPullResult(
+        success: true,
+        message: 'Tarik data server berhasil.',
+        serverTime: (body['server_time'] as num?)?.toInt() ?? 0,
+        kebutuhan: rows('kebutuhan'),
+        penerimaan: rows('penerimaan'),
+        penyaluran: rows('penyaluran'),
+      );
+    } on TimeoutException {
+      return const ApiPullResult(
+        success: false,
+        message: 'Tarik data: waktu koneksi habis.',
+      );
+    } catch (_) {
+      return const ApiPullResult(
+        success: false,
+        message: 'Tarik data dari server gagal.',
       );
     }
   }

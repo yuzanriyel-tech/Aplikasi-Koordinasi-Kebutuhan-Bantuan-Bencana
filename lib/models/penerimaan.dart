@@ -83,4 +83,24 @@ class PenerimaanBantuan {
       syncStatus: SyncStatus.fromName(map['sync_status'] as String?),
     );
   }
+
+  /// Membentuk [PenerimaanBantuan] dari baris respons `GET /api/sync`.
+  factory PenerimaanBantuan.fromServerMap(Map<String, dynamic> map,
+      {PenerimaanBantuan? local}) {
+    final receivedMs = (map['received_at'] as num?)?.toInt() ?? 0;
+    final updatedMs = (map['updated_at'] as num?)?.toInt() ?? receivedMs;
+    final clientId = map['client_id'].toString();
+    return PenerimaanBantuan(
+      id: local?.id ?? (map['id'] ?? clientId).toString(),
+      clientId: clientId,
+      kebutuhanClientId: map['kebutuhan_client_id'] as String?,
+      jenisBarang: map['jenis_barang'] as String,
+      jumlahDiterima: (map['jumlah_diterima'] as num).toInt(),
+      satuan: (map['satuan'] as String?) ?? 'unit',
+      catatan: (map['catatan'] as String?) ?? '',
+      receivedAt: DateTime.fromMillisecondsSinceEpoch(receivedMs),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(updatedMs),
+      syncStatus: SyncStatus.sent,
+    );
+  }
 }

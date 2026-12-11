@@ -7,6 +7,7 @@ import 'data/distribution_repository.dart';
 import 'data/item_repository.dart';
 import 'data/penerimaan_repository.dart';
 import 'data/sync_log_repository.dart';
+import 'data/sync_meta_repository.dart';
 import 'routes/app_routes.dart';
 import 'services/notification_service.dart';
 import 'state/app_state.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
     PenerimaanRepository.instance.init(),
     DistributionRepository.instance.init(),
     SyncLogRepository.instance.init(),
+    SyncMetaRepository.instance.init(),
   ]);
   runApp(const PoskoSyncApp());
   unawaited(NotificationService.instance.init());

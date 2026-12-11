@@ -35,8 +35,11 @@ npm test
 
 ## Daftar Endpoint Utama
 - `GET /api/health` — cek status server
-- `POST /api/auth/register` — registrasi posko baru
-- `POST /api/auth/login` — masuk & dapatkan Bearer token
+- `POST /api/auth/register` — registrasi posko baru (password di-hash dengan `bcryptjs`)
+- `POST /api/auth/login` — masuk & dapatkan Bearer token (auto-migrasi hash SHA-256 lama ke `bcrypt`)
 - `GET /api/profile` & `PUT /api/profile` — lihat/perbarui profil posko
-- `POST /api/sync` — sinkronisasi batch (`kebutuhan`, `penerimaan`, `penyaluran`) anti-duplikat berdasarkan `client_id` + `updated_at`
-- `GET /api/kebutuhan`, `GET /api/penerimaan`, `GET /api/penyaluran`, `GET /api/stok` — inspeksi data & rekap stok server
+- `POST /api/sync` — push sinkronisasi batch (`kebutuhan`, `penerimaan`, `penyaluran`, `deleted`) anti-duplikat berdasarkan `client_id` + `updated_at`
+- `GET /api/sync?since=<timestamp>` — pull perubahan dua arah sejak timestamp tertentu (termasuk data soft-delete)
+- `POST /api/uploads` & `GET /uploads/:filename` — upload & akses foto bukti (JPG/PNG/WEBP, maks 1 MB, terautentikasi)
+- `GET /api/kebutuhan`, `GET /api/penerimaan`, `GET /api/penyaluran`, `GET /api/stok` — inspeksi data aktif & rekap stok server
+- `DELETE /api/kebutuhan/:clientId`, `DELETE /api/penerimaan/:clientId`, `DELETE /api/penyaluran/:clientId` — soft delete data per entitas

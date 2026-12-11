@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/item.dart';
@@ -7,6 +5,7 @@ import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../utils/format.dart';
+import '../widgets/app_photo.dart';
 import '../widgets/need_card.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_osm_map.dart';
@@ -64,16 +63,16 @@ class _DetailScreenState extends State<DetailScreen> {
                 arguments: item,
               ),
             ),
-            if (item.photoPath != null) ...[
+            if (item.hasAnyPhoto) ...[
               const SizedBox(height: 14),
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: Image.file(
-                  File(item.photoPath!),
+                child: AppPhoto(
+                  localPath: item.photoPath,
+                  remoteUrl: item.photoUrl,
                   height: 200,
                   width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  fallback: const SizedBox.shrink(),
                 ),
               ),
             ],

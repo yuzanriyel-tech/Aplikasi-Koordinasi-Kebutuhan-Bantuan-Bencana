@@ -11,6 +11,7 @@ import '../services/notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_photo.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
 
@@ -48,13 +49,15 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
   StokBarang? _barang;
   String? _satuan;
   String? _fotoPath;
+  String? _fotoUrl;
   bool _simulasiFoto = false;
   bool _isLoading = false;
   bool _submitted = false;
   bool _fotoError = false;
 
   bool get _modeEdit => widget.awal != null;
-  bool get _adaFoto => _fotoPath != null || _simulasiFoto;
+  bool get _adaFoto =>
+      _fotoPath != null || _fotoUrl != null || _simulasiFoto;
 
   List<String> get _opsiSatuan {
     final list = List<String>.of(_daftarSatuanDasar);
@@ -78,6 +81,7 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
       );
       _satuan = a.satuan;
       _fotoPath = a.fotoPath;
+      _fotoUrl = a.fotoUrl;
     }
   }
 
@@ -157,6 +161,7 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
       if (!mounted) return;
       setState(() {
         _fotoPath = file.path;
+        _fotoUrl = null; // foto baru → perlu diunggah ulang
         _fotoError = !_adaFoto;
       });
     } on PlatformException {
@@ -206,13 +211,14 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
       satuan: _satuan ?? _barang!.satuan,
       tanggal: widget.awal?.tanggal ?? DateTime.now(),
       fotoPath: _fotoPath,
+      fotoUrl: _fotoUrl,
     );
 
     Navigator.pop(context, hasil);
   }
 
   Widget _areaFoto() {
-    final hasPhoto = _fotoPath != null || _simulasiFoto;
+    final hasPhoto = _adaFoto;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -249,16 +255,16 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
             ),
           ),
         ),
-        if (_fotoPath != null) ...[
+        if (_fotoPath != null || _fotoUrl != null) ...[
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              File(_fotoPath!),
+            child: AppPhoto(
+              localPath: _fotoPath,
+              remoteUrl: _fotoUrl,
               height: 170,
               width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              fallback: const SizedBox.shrink(),
             ),
           ),
         ],

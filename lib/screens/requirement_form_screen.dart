@@ -14,6 +14,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/validators.dart';
+import '../widgets/app_photo.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
@@ -57,6 +58,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
   bool _submitted = false;
   bool _hasPhoto = false;
   String? _photoPath;
+  String? _photoUrl;
 
   bool get _isEdit => widget.item != null;
 
@@ -82,6 +84,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
       _urgency = item.urgency;
       _hasPhoto = item.hasPhoto;
       _photoPath = item.photoPath;
+      _photoUrl = item.photoUrl;
     }
   }
 
@@ -128,6 +131,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
       if (!mounted) return;
       setState(() {
         _photoPath = file.path;
+        _photoUrl = null; // foto baru → perlu diunggah ulang
         _hasPhoto = true;
         _photoError = false;
       });
@@ -145,6 +149,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
   void _hapusFoto() {
     setState(() {
       _photoPath = null;
+      _photoUrl = null;
       _hasPhoto = false;
       if (_submitted) _photoError = true;
     });
@@ -199,6 +204,8 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
           hasPhoto: _hasPhoto || _photoPath != null,
           photoPath: _photoPath,
           clearPhotoPath: _photoPath == null,
+          photoUrl: _photoUrl,
+          clearPhotoUrl: _photoUrl == null,
         ),
       );
     }
@@ -365,6 +372,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
                 _PhotoBox(
                   hasPhoto: _hasPhoto,
                   photoPath: _photoPath,
+                  photoUrl: _photoUrl,
                   onTakePhoto: _ambilFotoKamera,
                   onRemovePhoto: _hapusFoto,
                 ),
@@ -480,29 +488,31 @@ class _PhotoBox extends StatelessWidget {
   const _PhotoBox({
     required this.hasPhoto,
     required this.photoPath,
+    required this.photoUrl,
     required this.onTakePhoto,
     required this.onRemovePhoto,
   });
 
   final bool hasPhoto;
   final String? photoPath;
+  final String? photoUrl;
   final VoidCallback onTakePhoto;
   final VoidCallback onRemovePhoto;
 
   @override
   Widget build(BuildContext context) {
-    if (photoPath != null) {
+    if (photoPath != null || photoUrl != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: Image.file(
-              File(photoPath!),
+            child: AppPhoto(
+              localPath: photoPath,
+              remoteUrl: photoUrl,
               height: 180,
               width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
+              fallback: Container(
                 height: 120,
                 color: AppColors.primaryTint,
                 alignment: Alignment.center,
