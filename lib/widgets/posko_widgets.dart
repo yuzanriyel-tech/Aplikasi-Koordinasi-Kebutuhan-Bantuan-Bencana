@@ -378,9 +378,9 @@ class ConnectionStatus extends StatelessWidget {
       animation: AppState.instance,
       builder: (context, _) {
         final style = connectionStyle(AppState.instance.mode);
-        return GestureDetector(
-          onTap: AppState.instance.toggleOnline,
-          onLongPress: AppState.instance.toggleOnline,
+        // Label status saja (tanpa aksi): status dideteksi otomatis (FR-16).
+        return Semantics(
+          label: 'Status koneksi',
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(

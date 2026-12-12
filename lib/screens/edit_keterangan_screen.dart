@@ -32,6 +32,11 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
   void initState() {
     super.initState();
     _keteranganController.text = widget.laporan.keterangan;
+    // FR-24: koordinat GPS direkam ulang OTOMATIS saat laporan diperbarui.
+    // Tombol GPS tetap ada untuk mengulang bila posisi belum akurat.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _ambilGps(otomatis: true);
+    });
   }
 
   @override
@@ -40,7 +45,7 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
     super.dispose();
   }
 
-  Future<void> _ambilGps() async {
+  Future<void> _ambilGps({bool otomatis = false}) async {
     setState(() => _mengambilLokasi = true);
     try {
       final position = await _lokasiService.ambilLokasiTerbaru();
@@ -49,10 +54,17 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('Koordinat GPS direkam ulang')),
+          SnackBar(
+            content: Text(
+              otomatis
+                  ? 'Koordinat GPS terbaru direkam otomatis'
+                  : 'Koordinat GPS direkam ulang',
+            ),
+          ),
         );
     } catch (_) {
-      if (!mounted) return;
+      // Saat otomatis & GPS mati/izin ditolak: diam saja, pakai koordinat lama.
+      if (!mounted || otomatis) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(

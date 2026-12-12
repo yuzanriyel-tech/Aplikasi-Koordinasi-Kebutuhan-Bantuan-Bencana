@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../data/distribution_repository.dart';
 import '../data/penerimaan_repository.dart';
 import '../models/stok_barang.dart';
-import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
@@ -24,14 +23,6 @@ class RekapStokScreen extends StatelessWidget {
       appBar: PoskoAppBar(
         title: 'Rekap Stok Posko',
         showBack: true,
-        actions: [
-          IconButton(
-            tooltip: 'Terima Bantuan',
-            icon: const Icon(Icons.move_to_inbox_rounded,
-                color: AppColors.primary, size: 25),
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.receiveAid),
-          ),
-        ],
       ),
       body: SafeArea(
         child: ListenableBuilder(
@@ -64,7 +55,7 @@ class RekapStokScreen extends StatelessWidget {
                     icon: Icons.info_outline_rounded,
                     title: 'Stok posko masih kosong',
                     subtitle:
-                        'Catat penerimaan bantuan melalui menu Terima Bantuan agar otomatis menambah stok posko.',
+                        'Catat bantuan yang tiba lewat kartu "Catat Bantuan Masuk" di Beranda agar stok posko bertambah.',
                     tinted: true,
                   )
                 else
@@ -122,7 +113,8 @@ class RekapStokScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Sisa ${b.sisa} dari ${b.awal} ${b.satuan} · Tersalur ${b.tersalur} ${b.satuan}',
+            // FR-27: tampilkan persentase sisa stok.
+            'Sisa ${b.sisa} dari ${b.awal} ${b.satuan} (${b.awal > 0 ? (b.sisa * 100 / b.awal).round() : 0}%) · Tersalur ${b.tersalur} ${b.satuan}',
             style: const TextStyle(color: AppColors.muted, fontSize: 14),
           ),
           const SizedBox(height: 10),

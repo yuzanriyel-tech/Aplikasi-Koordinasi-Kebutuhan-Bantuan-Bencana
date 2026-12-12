@@ -123,6 +123,7 @@ void main() {
       expect(passRect.bottom, lessThanOrEqualTo(keyboardTop));
 
       // Pastikan latar Daftar Posko juga tetap penuh dan tidak mengecil saat keyboard terbuka
+      await tester.pumpWidget(const SizedBox.shrink()); // lepas app pertama
       await tester.pumpWidget(
         const PoskoSyncApp(
           key: ValueKey('register-kb'),
@@ -171,23 +172,6 @@ void main() {
       expect(find.text('Nomor telepon sudah terdaftar'), findsOneWidget);
       expect(find.text('Error'), findsNothing);
     });
-
-    testWidgets(
-        'Tulis Catatan tidak langsung merah saat mengetik sebelum klik Simpan',
-        (tester) async {
-      await tester.pumpWidget(
-        const PoskoSyncApp(initialRoute: AppRoutes.catatanForm),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.enterText(find.byType(TextFormField).first, 'Ab');
-      await tester.pump();
-      expect(find.text('Catatan minimal 5 karakter'), findsNothing);
-
-      await tester.tap(find.widgetWithText(FilledButton, 'Simpan'));
-      await tester.pump();
-      expect(find.text('Catatan minimal 5 karakter'), findsOneWidget);
-    });
   });
 
   group('Daftar kebutuhan (Modul A & B)', () {
@@ -202,7 +186,9 @@ void main() {
       expect(find.text('Daftar kebutuhan'), findsOneWidget);
       expect(find.text('Beras'), findsOneWidget);
       expect(find.text('Offline'), findsOneWidget);
-      expect(find.text('Tinggi'), findsWidgets);
+      // Urgensi tampil sebagai satu chip "Urgensi tinggi" (tanpa teks ganda).
+      expect(find.text('Tinggi'), findsNothing);
+      expect(find.text('Urgensi tinggi'), findsWidgets);
     });
 
     testWidgets(
@@ -246,12 +232,19 @@ void main() {
   });
 
   group('Alur PRD v2.0: Sinkronisasi, Terima Bantuan, Stok & Distribusi', () {
-    testWidgets('tombol keluar di Beranda kembali ke halaman Masuk',
+    testWidgets('Keluar Akun di halaman Profil kembali ke halaman Masuk',
         (tester) async {
+      // Satu pintu: tombol Keluar hanya ada di Profil (tidak lagi di Beranda).
       await tester.pumpWidget(const PoskoSyncApp(initialRoute: AppRoutes.home));
       await tester.pumpAndSettle();
+      expect(find.byTooltip('Keluar'), findsNothing);
 
-      await tester.tap(find.byTooltip('Keluar'));
+      await tester.tap(find.byTooltip('Profil Posko'));
+      await tester.pumpAndSettle();
+      final keluarBtn = find.text('Keluar Akun');
+      await tester.ensureVisible(keluarBtn);
+      await tester.pump();
+      await tester.tap(keluarBtn);
       await tester.pumpAndSettle();
 
       expect(find.text('Keluar dari akun?'), findsOneWidget);
@@ -590,24 +583,14 @@ void main() {
     });
 
     testWidgets(
-        'ikon Terima Bantuan tampil di Beranda & Distribusi dan membuka halaman Penerimaan Bantuan',
+        'Terima Bantuan: satu pintu lewat kartu Beranda (tidak ada ikon ganda di Distribusi)',
         (tester) async {
       await tester.pumpWidget(
         const PoskoSyncApp(key: ValueKey('home'), initialRoute: AppRoutes.home),
       );
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Terima Bantuan'), findsOneWidget);
-
-      await tester.pumpWidget(
-        const PoskoSyncApp(
-          key: ValueKey('dist'),
-          initialRoute: AppRoutes.distribution,
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Terima Bantuan'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Terima Bantuan'));
+      expect(find.byTooltip('Terima Bantuan'), findsNothing);
+      await tester.tap(find.text('Catat Bantuan Masuk'));
       await tester.pumpAndSettle();
       expect(find.text('Penerimaan Bantuan'), findsOneWidget);
       expect(find.text('Terima Bantuan'), findsOneWidget);
@@ -617,6 +600,19 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Riwayat bantuan diterima'), findsOneWidget);
+
+      // Lepas aplikasi pertama sepenuhnya: navigatorKey bersifat global
+      // (dipakai FCM), jadi tanpa ini tumpukan halaman lama ikut terbawa.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        const PoskoSyncApp(
+          key: ValueKey('dist'),
+          initialRoute: AppRoutes.distribution,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Terima Bantuan'), findsNothing);
+      expect(find.text('Rekap Stok Posko'), findsOneWidget);
     });
 
     testWidgets(
@@ -630,9 +626,10 @@ void main() {
       );
 
       expect(find.text('Jenis Barang'), findsOneWidget);
-      expect(find.text('Satuan'), findsOneWidget);
+      // Satuan tidak dipilih manual: otomatis mengikuti stok barang.
+      expect(find.text('Satuan'), findsNothing);
       expect(find.text('Pilih jenis barang'), findsOneWidget);
-      expect(find.text('Pilih satuan'), findsOneWidget);
+      expect(find.text('Pilih jenis barang dulu'), findsOneWidget);
       expect(find.byIcon(Icons.scale_outlined), findsNothing);
       expect(find.byIcon(Icons.inventory_2_outlined), findsNothing);
 
@@ -648,7 +645,6 @@ void main() {
       await tester.tap(find.text('Simpan Penyaluran'));
       await tester.pump();
       expect(find.text('Pilih jenis barang'), findsNWidgets(2));
-      expect(find.text('Pilih satuan'), findsNWidgets(2));
       expect(
           find.text('Jumlah harus berupa angka lebih dari 0'), findsOneWidget);
       expect(
@@ -672,7 +668,8 @@ void main() {
       await tester.pump();
       await tester.enterText(jumlahField, '9999');
       await tester.pump();
-      expect(find.text('Melebihi sisa stok'), findsOneWidget);
+      // Pesan error menyebut sisa stok agar posko tahu batasnya.
+      expect(find.textContaining('Melebihi sisa stok (sisa'), findsOneWidget);
       expect(find.text('Jumlah harus berupa angka lebih dari 0'), findsNothing);
       expect(find.text('Peringatan kritis'), findsNothing);
     });

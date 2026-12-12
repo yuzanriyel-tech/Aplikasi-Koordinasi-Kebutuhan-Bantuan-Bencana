@@ -33,23 +33,23 @@ class SyncLogRepository extends ChangeNotifier {
     final db = await PoskoDatabase.instance.database;
     if (db == null) return;
 
+    // Log contoh (seed) hanya untuk test; di HP sungguhan dihapus agar Log
+    // Sinkronisasi hanya berisi aktivitas nyata.
+    await db.delete('sync_logs', where: 'id LIKE ?', whereArgs: ['log-seed-%']);
     final rows = await db.query('sync_logs', orderBy: 'synced_at DESC');
-    if (rows.isEmpty) {
-      final batch = db.batch();
-      for (final log in _logs) {
-        batch.insert(
-          'sync_logs',
-          log.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      await batch.commit(noResult: true);
-    } else {
-      _logs
-        ..clear()
-        ..addAll(rows.map(SyncLog.fromMap));
-    }
+    _logs
+      ..clear()
+      ..addAll(rows.map(SyncLog.fromMap));
     notifyListeners();
+  }
+
+  /// Menghapus seluruh log di HP (dipakai saat akun lain masuk di HP ini).
+  Future<void> clearLocal() async {
+    _logs.clear();
+    notifyListeners();
+    final db = await PoskoDatabase.instance.database;
+    if (db == null) return;
+    await db.delete('sync_logs');
   }
 
   List<SyncLog> get logs => List.unmodifiable(_logs);

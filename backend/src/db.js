@@ -167,6 +167,18 @@ function openDatabase(dbPath) {
     );
   `);
 
+  // Perangkat penerima push notification FCM (Firebase Installation ID per akun posko)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS device_tokens (
+      fid TEXT PRIMARY KEY,
+      account_phone TEXT NOT NULL,
+      platform TEXT NOT NULL DEFAULT 'android',
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_device_tokens_account
+      ON device_tokens(account_phone);
+  `);
+
   // Migrasi aman untuk database lama yang sudah ada sebelumnya
   ensureColumn(db, 'kebutuhan', 'photo_url', 'TEXT');
   ensureColumn(db, 'kebutuhan', 'deleted_at', 'INTEGER');
@@ -181,6 +193,14 @@ function openDatabase(dbPath) {
       ON penerimaan_bantuan(account_phone, updated_at);
     CREATE INDEX IF NOT EXISTS idx_penyaluran_account_updated
       ON penyaluran_bantuan(account_phone, updated_at);
+  `);
+
+  // Hapus data contoh lama dari aplikasi versi sebelumnya (client_id "*-seed-*"),
+  // agar server hanya berisi data posko sungguhan.
+  db.exec(`
+    DELETE FROM kebutuhan WHERE client_id LIKE '%-seed-%';
+    DELETE FROM penerimaan_bantuan WHERE client_id LIKE '%-seed-%';
+    DELETE FROM penyaluran_bantuan WHERE client_id LIKE '%-seed-%';
   `);
 
   // Seed akun demo default sesuai PRD & aplikasi Flutter (081234567890 / password123)

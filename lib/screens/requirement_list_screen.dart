@@ -11,6 +11,7 @@ import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_bottom_nav.dart';
 import '../widgets/posko_widgets.dart';
 import '../widgets/state_view.dart';
+import 'riwayat_laporan_page.dart';
 
 enum _NeedFilter {
   all('Semua'),
@@ -150,11 +151,10 @@ class _RequirementListScreenState extends State<RequirementListScreen> {
                   final item = items[index];
                   return NeedCard(
                     item: item,
-                    onTap: () => Navigator.pushNamed(
-                      context,
-                      AppRoutes.detail,
-                      arguments: item,
-                    ),
+                    onTap: () => RiwayatLaporanPage.bukaDetail(context, item),
+                    // Semua kebutuhan tetap bisa diedit penuh (jenis, jumlah,
+                    // satuan, urgensi, foto) bila ada salah input/perubahan.
+                    // Data terkirim yang diedit kembali Pending & tersinkron ulang.
                     onEdit: () => Navigator.pushNamed(
                       context,
                       AppRoutes.requirementEdit,

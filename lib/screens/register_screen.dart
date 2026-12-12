@@ -4,6 +4,7 @@ import '../data/auth_repository.dart';
 import '../models/posko_location.dart';
 import '../routes/app_routes.dart';
 import '../services/notification_service.dart';
+import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../utils/validators.dart';
 import '../widgets/auth_widgets.dart';
@@ -65,13 +66,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
 
-    AuthRepository.instance.register(
+    final registered = await AuthRepository.instance.registerWithServerCheck(
       name: _nameController.text,
       phone: _phoneController.text,
       password: _passwordController.text,
       poskoName: _poskoController.text,
       location: _location,
+      online: AppState.instance.isOnline,
     );
+    if (!mounted) return;
+    if (!registered) {
+      // Nomor sudah terdaftar di server (mis. dari HP lain): arahkan ke Masuk.
+      setState(() => _phoneError =
+          'Nomor sudah terdaftar. Silakan Masuk dengan akun ini.');
+      _formKey.currentState?.validate();
+      return;
+    }
     await NotificationService.instance.showAccountNotification(
       title: 'Akun Posko Berhasil Dibuat',
       body:

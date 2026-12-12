@@ -106,7 +106,9 @@ class ConnectionBanner extends StatelessWidget {
           ConnectionMode.offline => (
               Icons.wifi_off_rounded,
               'Sedang offline',
-              '$pending data menunggu dikirim',
+              pending == 0
+                  ? 'Data baru disimpan di HP dulu'
+                  : '$pending data terkirim otomatis saat ada internet',
             ),
           ConnectionMode.waitingSync => (
               Icons.sync_rounded,
@@ -115,10 +117,10 @@ class ConnectionBanner extends StatelessWidget {
             ),
           ConnectionMode.online => (
               Icons.wifi_rounded,
-              'Online · tersinkron',
+              pending == 0 ? 'Online · tersinkron' : 'Online · belum terkirim',
               pending == 0
                   ? 'Semua data sudah terkirim'
-                  : '$pending data menunggu dikirim',
+                  : '$pending data dicoba kirim ulang otomatis',
             ),
         };
 
@@ -127,24 +129,8 @@ class ConnectionBanner extends StatelessWidget {
           title: title,
           subtitle: subtitle,
           tinted: isOffline,
-          onTap: () {
-            AppState.instance.toggleOnline();
-            final nowOnline = AppState.instance.isOnline;
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(
-                  content: Text(
-                    nowOnline
-                        ? 'Kembali online · data antrean sedang dikirim ke server'
-                        : 'Mode offline · data disimpan di perangkat',
-                  ),
-                  backgroundColor:
-                      nowOnline ? AppColors.accent : AppColors.danger,
-                  duration: const Duration(seconds: 2),
-                ),
-              );
-          },
+          // Hanya informasi: status online/offline dideteksi otomatis (FR-16)
+          // dan tidak bisa diubah manual. Uji offline = mode pesawat.
         );
       },
     );

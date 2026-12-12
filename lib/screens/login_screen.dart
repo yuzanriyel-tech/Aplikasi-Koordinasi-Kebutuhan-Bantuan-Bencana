@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/auth_repository.dart';
+import '../data/local_data_owner.dart';
 import '../routes/app_routes.dart';
+import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../utils/validators.dart';
 import '../widgets/auth_widgets.dart';
@@ -20,6 +24,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _submitted = false;
   String? _authError;
+  bool _checkingServer = false;
 
   @override
   void dispose() {
@@ -40,17 +45,42 @@ class _LoginScreenState extends State<LoginScreen> {
       _authError = null;
     });
     final isValid = _formKey.currentState?.validate() ?? false;
-    if (!isValid) return;
+    if (!isValid || _checkingServer) return;
 
-    final success = AuthRepository.instance.login(
-      _phoneController.text,
-      _passwordController.text,
-    );
+    final auth = AuthRepository.instance;
+    final phone = _phoneController.text;
+    final password = _passwordController.text;
+    final registeredHere = auth.isRegistered(phone);
+    final online = AppState.instance.isOnline;
+
+    var success = auth.login(phone, password);
+
+    // Akun belum ada di HP ini (mis. didaftarkan di HP lain): coba ke server.
+    if (!success && !registeredHere && online) {
+      setState(() => _checkingServer = true);
+      success = await auth.loginOnline(phone, password);
+      if (!mounted) return;
+      setState(() => _checkingServer = false);
+    }
+
     if (success) {
+      // Satu HP = data satu akun (NFR-11). Jika akun lain sebelumnya memakai
+      // HP ini, data lokalnya dibersihkan (dengan peringatan bila belum terkirim).
+      final cleanPhone = auth.currentPhone ?? phone.trim();
+      final lanjut = await LocalDataOwner.prepareFor(context, cleanPhone);
+      if (!mounted) return;
+      if (!lanjut) {
+        auth.logout();
+        return;
+      }
+      // Tarik data akun ini dari server (penting untuk login di HP kedua).
+      if (AppState.instance.isOnline) unawaited(AppState.instance.syncNow());
       Navigator.pushReplacementNamed(context, AppRoutes.home);
       return;
     }
-    setState(() => _authError = 'Nomor telepon atau password salah');
+    setState(() => _authError = !registeredHere && !online
+        ? 'Akun belum ada di HP ini. Nyalakan internet untuk masuk dengan akun dari HP lain.'
+        : 'Nomor telepon atau password salah');
   }
 
   void _lupaPassword() {
@@ -58,7 +88,8 @@ class _LoginScreenState extends State<LoginScreen> {
       context,
       title: 'Lupa Password',
       message:
-          'Hubungi koordinator posko untuk mengatur ulang password, atau gunakan akun demo: 081234567890 / password123.',
+          'Demi keamanan, password tidak bisa dilihat atau diatur ulang dari aplikasi. '
+          'Hubungi pengelola server PoskoSync untuk mengatur ulang password akun posko Anda.',
       confirmLabel: 'Mengerti',
     );
   }
@@ -134,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 14),
             AuthDarkButton(
-              label: 'Masuk',
+              label: _checkingServer ? 'Memeriksa akun di server...' : 'Masuk',
               onPressed: _submit,
             ),
             const SizedBox(height: 16),

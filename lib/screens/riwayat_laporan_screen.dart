@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../data/item_repository.dart';
+import '../data/penerimaan_repository.dart';
 import '../models/laporan_bantuan.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
@@ -98,7 +98,9 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
     }).toList()
       ..sort((a, b) => b.terakhirDiperbarui.compareTo(a.terakhirDiperbarui));
 
-    final pendingCount = ItemRepository.instance.pendingCount;
+    final sudahDiterima =
+        widget.laporan.where((l) => _sudahDiterimaPenuh(l)).length;
+    final menunggu = widget.laporan.length - sudahDiterima;
 
     return Scaffold(
       appBar: const PoskoAppBar(title: 'Laporan'),
@@ -114,9 +116,10 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
             PoskoBanner(
               icon: Icons.receipt_long_outlined,
               title: '${widget.laporan.length} laporan terkirim',
-              subtitle: pendingCount > 0
-                  ? '$pendingCount masih menunggu di antrean'
-                  : 'Semua kebutuhan sudah tersinkron',
+              // Ringkasan status bantuan (bukan mengulang kata "terkirim").
+              subtitle: widget.laporan.isEmpty
+                  ? 'Kebutuhan yang sudah terkirim muncul di sini'
+                  : '$menunggu menunggu bantuan · $sudahDiterima sudah diterima',
             ),
             const SizedBox(height: 14),
             TextField(
@@ -216,15 +219,19 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(
-                            Icons.check_circle_outline_rounded,
+                          Icon(
+                            _sudahDiterimaPenuh(item)
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.hourglass_empty_rounded,
                             size: 15,
-                            color: AppColors.muted,
+                            color: _sudahDiterimaPenuh(item)
+                                ? AppColors.accent
+                                : AppColors.muted,
                           ),
                           const SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              'Terkirim · ${item.dibuatOleh}',
+                              _statusPenerimaan(item),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -270,5 +277,23 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
         ),
       ),
     );
+  }
+
+  bool _sudahDiterimaPenuh(LaporanBantuan item) {
+    final diterima = PenerimaanRepository.instance
+        .totalReceivedForKebutuhan(item.clientId);
+    return diterima > 0 &&
+        (item.quantityInt <= 0 || diterima >= item.quantityInt);
+  }
+
+  /// Status bantuan untuk laporan ini, agar alur Laporan -> Penerimaan jelas.
+  String _statusPenerimaan(LaporanBantuan item) {
+    final diterima = PenerimaanRepository.instance
+        .totalReceivedForKebutuhan(item.clientId);
+    if (diterima <= 0) return 'Bantuan belum diterima';
+    if (item.quantityInt > 0 && diterima < item.quantityInt) {
+      return 'Diterima $diterima dari ${item.jumlah}';
+    }
+    return 'Bantuan sudah diterima';
   }
 }

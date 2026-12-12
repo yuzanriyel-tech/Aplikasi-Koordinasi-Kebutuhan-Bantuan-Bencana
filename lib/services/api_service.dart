@@ -112,6 +112,39 @@ class ApiService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Contoh: "1 penyaluran terkirim ke server." (hanya jenis yang ada isinya).
+  static String _ringkasanTerkirim(int k, int r, int d) {
+    final parts = [
+      if (k > 0) '$k kebutuhan',
+      if (r > 0) '$r penerimaan',
+      if (d > 0) '$d penyaluran',
+    ];
+    if (parts.isEmpty) return 'Perubahan tersimpan di server.';
+    return '${parts.join(', ')} terkirim ke server.';
+  }
+
+  static const _serverKey = 'server_url';
+  static const _serverBuildKey = 'server_url_build';
+
+  /// Memuat alamat server yang pernah disimpan lewat Log Sinkronisasi agar
+  /// tetap dipakai setelah aplikasi ditutup (termasuk sinkron latar belakang).
+  /// Diabaikan jika aplikasi di-build ulang dengan API_BASE_URL berbeda.
+  void restoreSavedBaseUrl() {
+    final meta = SyncMetaRepository.instance;
+    final saved = meta.value(_serverKey);
+    if (saved == null || saved.isEmpty) return;
+    if (meta.value(_serverBuildKey) != _envBaseUrl) return;
+    setBaseUrl(saved);
+  }
+
+  /// Mengganti sekaligus menyimpan alamat server.
+  Future<void> saveBaseUrl(String url) async {
+    setBaseUrl(url);
+    final meta = SyncMetaRepository.instance;
+    await meta.setValue(_serverKey, _baseUrl);
+    await meta.setValue(_serverBuildKey, _envBaseUrl);
+  }
+
   void clearSession() {
     _token = null;
   }
@@ -156,6 +189,13 @@ class ApiService extends ChangeNotifier {
   /// Registrasi akun posko ke server (`POST /api/auth/register`).
   /// Mengembalikan `true` jika tersimpan di server (atau sudah ada).
   Future<bool> registerAccount(PoskoAccount account) async {
+    final code = await registerAccountStatus(account);
+    return code == 201 || code == 200 || code == 409;
+  }
+
+  /// Seperti [registerAccount] tetapi mengembalikan kode HTTP
+  /// (201 = terdaftar, 409 = nomor sudah dipakai di server, null = tidak terjangkau).
+  Future<int?> registerAccountStatus(PoskoAccount account) async {
     try {
       final res = await _client
           .post(
@@ -175,11 +215,10 @@ class ApiService extends ChangeNotifier {
       if (res.statusCode == 201 || res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
         _token = data['token'] as String?;
-        return true;
       }
-      return res.statusCode == 409;
+      return res.statusCode;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
@@ -205,6 +244,30 @@ class ApiService extends ChangeNotifier {
       return false;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Login ke server untuk akun yang belum ada di HP ini (mis. didaftarkan
+  /// di HP lain). Mengembalikan data akun dari server, atau `null` jika gagal.
+  Future<Map<String, dynamic>?> loginRemote(
+    String phone,
+    String passwordHash,
+  ) async {
+    try {
+      final res = await _client
+          .post(
+            _uri('/api/auth/login'),
+            headers: _headers(),
+            body: jsonEncode({'phone': phone, 'password_hash': passwordHash}),
+          )
+          .timeout(_timeout);
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      _token = data['token'] as String?;
+      final account = data['account'];
+      return account is Map<String, dynamic> ? account : null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -328,8 +391,7 @@ class ApiService extends ChangeNotifier {
         syncedKebutuhan: kCount,
         syncedPenerimaan: rCount,
         syncedPenyaluran: dCount,
-        message:
-            'Sinkronisasi server berhasil ($kCount kebutuhan, $rCount penerimaan, $dCount penyaluran).',
+        message: _ringkasanTerkirim(kCount, rCount, dCount),
       );
     } on TimeoutException {
       return ApiSyncResult(

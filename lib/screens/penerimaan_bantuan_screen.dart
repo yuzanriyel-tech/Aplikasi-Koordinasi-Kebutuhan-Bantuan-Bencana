@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../data/distribution_repository.dart';
 import '../data/item_repository.dart';
 import '../data/penerimaan_repository.dart';
 import '../models/item.dart';
 import '../models/laporan_bantuan.dart';
 import '../models/penerimaan.dart';
+import '../models/stok_barang.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
@@ -13,7 +15,6 @@ import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
 import 'receive_aid_form_screen.dart';
-import 'rekap_stok_screen.dart';
 
 /// Halaman khusus Penerimaan Bantuan (Modul D — FR-25).
 /// Menampilkan daftar kebutuhan terkirim untuk dikonfirmasi penerimaannya
@@ -49,6 +50,26 @@ class PenerimaanBantuanScreen extends StatelessWidget {
     BuildContext context,
     PenerimaanBantuan p,
   ) async {
+    // Cegah stok tidak masuk akal (NFR-06): penerimaan tidak boleh dihapus
+    // jika barangnya sudah disalurkan lebih dari sisa penerimaan lain.
+    final key = p.jenisBarang.trim().toLowerCase();
+    StokBarang? stok;
+    for (final b in DistributionRepository.instance.stok) {
+      if (b.nama.trim().toLowerCase() == key) stok = b;
+    }
+    if (stok != null && stok.awal - p.jumlahDiterima < stok.tersalur) {
+      await showPoskoDialog(
+        context,
+        title: 'Tidak bisa dihapus',
+        message:
+            '${stok.nama} sudah disalurkan ${stok.tersalur} ${stok.satuan}. '
+            'Jika penerimaan ini dihapus, stok menjadi minus. '
+            'Ubah atau hapus data penyalurannya di menu Distribusi terlebih dahulu.',
+        confirmLabel: 'Mengerti',
+      );
+      return;
+    }
+    if (!context.mounted) return;
     final confirmed = await showPoskoDialog(
       context,
       title: 'Hapus catatan penerimaan?',
@@ -73,22 +94,7 @@ class PenerimaanBantuanScreen extends StatelessWidget {
       appBar: PoskoAppBar(
         title: 'Penerimaan Bantuan',
         showBack: true,
-        actions: [
-          IconButton(
-            tooltip: 'Rekap Stok Posko',
-            icon: const Icon(
-              Icons.bar_chart_rounded,
-              color: AppColors.ink,
-              size: 26,
-            ),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => const RekapStokScreen(),
-              ),
-            ),
-          ),
-        ],
+        // Rekap Stok dibuka lewat kartu ringkasan di bawah (satu pintu saja).
       ),
       body: SafeArea(
         child: ListenableBuilder(
@@ -98,7 +104,12 @@ class PenerimaanBantuanScreen extends StatelessWidget {
           ]),
           builder: (context, _) {
             final penerimaan = PenerimaanRepository.instance.items;
-            final sentNeeds = ItemRepository.instance.sentItems;
+            // Hanya kebutuhan terkirim yang bantuannya BELUM diterima penuh.
+            // Setelah diterima penuh, kebutuhan hilang dari daftar ini dan
+            // tercatat di "Riwayat bantuan diterima".
+            final sentNeeds = ItemRepository.instance.sentItems
+                .where((item) => _sisa(item) > 0)
+                .toList(growable: false);
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(
@@ -108,27 +119,28 @@ class PenerimaanBantuanScreen extends StatelessWidget {
                 92,
               ),
               children: [
-                PoskoBanner(
+                // Penjelas alur (bukan tombol): jumlah penerimaan sudah
+                // terlihat di daftar bawah, Rekap Stok dibuka dari Distribusi.
+                const PoskoBanner(
                   icon: Icons.move_to_inbox_rounded,
-                  title: '${penerimaan.length} penerimaan tercatat',
-                  subtitle:
-                      'Bantuan masuk otomatis menambah Rekap Stok Posko · ketuk untuk lihat stok',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const RekapStokScreen(),
-                    ),
-                  ),
+                  title: 'Bantuan masuk menambah stok',
+                  subtitle: 'Stok bisa dilihat di menu Distribusi → Rekap Stok Posko',
+                  tinted: true,
                 ),
                 if (sentNeeds.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   const Text(
-                    'Konfirmasi dari kebutuhan terkirim',
+                    'Menunggu bantuan datang',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: AppColors.ink,
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Kebutuhan yang sudah terkirim. Ketuk Terima saat bantuannya tiba di posko.',
+                    style: TextStyle(fontSize: 13, color: AppColors.muted),
                   ),
                   const SizedBox(height: 10),
                   for (final item in sentNeeds)
@@ -175,9 +187,18 @@ class PenerimaanBantuanScreen extends StatelessWidget {
     );
   }
 
+  /// Jumlah yang belum diterima dari sebuah kebutuhan (tidak pernah negatif).
+  static int _sisa(Item item) {
+    final received = PenerimaanRepository.instance
+        .totalReceivedForKebutuhan(item.clientId);
+    final sisa = item.quantity - received;
+    return sisa > 0 ? sisa : 0;
+  }
+
   Widget _buildSentNeedCard(BuildContext context, Item item) {
     final received = PenerimaanRepository.instance
         .totalReceivedForKebutuhan(item.clientId);
+    final sisa = _sisa(item);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -216,7 +237,9 @@ class PenerimaanBantuanScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Diminta ${item.subtitle}${received > 0 ? ' · Diterima $received ${item.unit}' : ''}',
+                    received > 0
+                        ? 'Diterima $received dari ${item.subtitle} · sisa $sisa'
+                        : 'Diminta ${item.subtitle}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

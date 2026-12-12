@@ -44,24 +44,30 @@ class DistributionRepository extends ChangeNotifier {
     final db = await PoskoDatabase.instance.database;
     if (db == null) return;
 
+    // Data contoh (seed) hanya untuk test & tampilan awal versi lama.
+    // Di HP sungguhan dihapus agar tidak ada data palsu berstatus Terkirim.
+    await db.delete(
+      'penyaluran_bantuan',
+      where: 'client_id LIKE ?',
+      whereArgs: ['%-seed-%'],
+    );
     final rows =
         await db.query('penyaluran_bantuan', orderBy: 'tanggal DESC');
-    if (rows.isEmpty) {
-      final batch = db.batch();
-      for (final p in _riwayat) {
-        batch.insert(
-          'penyaluran_bantuan',
-          p.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      await batch.commit(noResult: true);
-    } else {
-      _riwayat
-        ..clear()
-        ..addAll(rows.map(Penyaluran.fromMap));
+    _riwayat.clear(); // database kosong = belum ada data, tanpa data contoh
+    if (rows.isNotEmpty) {
+      _riwayat.addAll(rows.map(Penyaluran.fromMap));
     }
     notifyListeners();
+  }
+
+  /// Menghapus seluruh data penyaluran di HP (dipakai saat akun lain masuk
+  /// di HP ini, agar data antar-akun tidak tercampur — NFR-11).
+  Future<void> clearLocal() async {
+    _riwayat.clear();
+    notifyListeners();
+    final db = await PoskoDatabase.instance.database;
+    if (db == null) return;
+    await db.delete('penyaluran_bantuan');
   }
 
   List<Penyaluran> get riwayat => List.unmodifiable(_riwayat);
@@ -197,7 +203,7 @@ class DistributionRepository extends ChangeNotifier {
     var changed = 0;
     for (final row in rows) {
       final clientId = row['client_id']?.toString();
-      if (clientId == null) continue;
+      if (clientId == null || clientId.contains('-seed-')) continue;
       if (SyncMetaRepository.instance
           .hasTombstone(SyncMetaRepository.entityPenyaluran, clientId)) {
         continue;

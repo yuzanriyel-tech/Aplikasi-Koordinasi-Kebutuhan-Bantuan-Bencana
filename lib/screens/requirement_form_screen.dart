@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/auth_repository.dart';
 import '../data/item_repository.dart';
+import '../data/penerimaan_repository.dart';
 import '../models/item.dart';
 import '../services/notification_service.dart';
 import '../state/app_state.dart';
@@ -18,6 +20,7 @@ import '../widgets/app_photo.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
+import '../widgets/satuan_field.dart';
 
 /// Form kebutuhan dengan kamera aktif untuk foto kondisi lapangan (Modul A — FR-06 s.d. FR-10).
 class RequirementFormScreen extends StatefulWidget {
@@ -30,19 +33,6 @@ class RequirementFormScreen extends StatefulWidget {
 
 class _RequirementFormScreenState extends State<RequirementFormScreen> {
   static const _batasFotoBytes = 1024 * 1024; // NFR-13: maksimal 1 MB
-  static const _daftarSatuan = [
-    'kg',
-    'dus',
-    'botol',
-    'lembar',
-    'paket',
-    'unit',
-    'buah',
-    'pak',
-    'liter',
-    'kotak',
-    'helai',
-  ];
 
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
@@ -61,16 +51,6 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
   String? _photoUrl;
 
   bool get _isEdit => widget.item != null;
-
-  List<String> get _unitOptions {
-    final list = List<String>.of(_daftarSatuan);
-    if (_selectedUnit != null &&
-        _selectedUnit!.isNotEmpty &&
-        !list.contains(_selectedUnit)) {
-      list.insert(0, _selectedUnit!);
-    }
-    return list;
-  }
 
   @override
   void initState() {
@@ -173,6 +153,25 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
     final existing = widget.item;
     final online = AppState.instance.isOnline;
 
+    // Jumlah kebutuhan tidak boleh lebih kecil dari bantuan yang sudah diterima.
+    if (existing != null) {
+      final diterima = PenerimaanRepository.instance
+          .totalReceivedForKebutuhan(existing.clientId);
+      if (quantity < diterima) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                'Bantuan $diterima ${existing.unit} sudah diterima. Jumlah tidak boleh kurang dari itu.',
+              ),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+        return;
+      }
+    }
+
     if (existing == null) {
       final location = AuthRepository.instance.currentLocation;
       final poskoName = AuthRepository.instance.currentPoskoName ?? 'Posko Demo';
@@ -211,17 +210,18 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
     }
 
     // Notifikasi konfirmasi penyimpanan lokal (FR-10)
-    await NotificationService.instance.showNeedSavedNotification(
+    // Notifikasi tidak ditunggu: halaman langsung tertutup setelah simpan.
+    unawaited(NotificationService.instance.showNeedSavedNotification(
       itemName: title,
       qtyUnit: '$quantity $unit',
-    );
+    ));
 
     if (online) {
       AppState.instance.syncNow();
     } else {
       // Pengingat antrean offline (FR-15)
-      await NotificationService.instance
-          .showQueueReminderNotification(_repository.pendingCount);
+      unawaited(NotificationService.instance
+          .showQueueReminderNotification(_repository.pendingCount));
     }
 
     if (!mounted) return;
@@ -242,15 +242,22 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
   }
 
   Future<void> _delete() async {
+    final item = widget.item!;
+    final diterima = PenerimaanRepository.instance
+        .totalReceivedForKebutuhan(item.clientId);
     final confirmed = await showPoskoDialog(
       context,
       title: 'Hapus kebutuhan ini?',
-      message: 'Data akan dihapus dan tidak bisa dikembalikan.',
+      message: diterima > 0
+          ? 'Data akan dihapus dan tidak bisa dikembalikan. '
+              'Bantuan yang sudah diterima ($diterima ${item.unit}) tetap '
+              'tercatat di Penerimaan Bantuan dan stok posko tidak berubah.'
+          : 'Data akan dihapus dan tidak bisa dikembalikan.',
       confirmLabel: 'Ya, hapus',
       cancelLabel: 'Batal',
     );
     if (confirmed != true || !mounted) return;
-    _repository.remove(widget.item!.id);
+    _repository.remove(item.id);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -311,25 +318,10 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
                         children: [
                           const PoskoFieldLabel('Satuan'),
                           const SizedBox(height: 8),
-                          DropdownButtonFormField<String>(
-                            initialValue: _selectedUnit,
-                            isExpanded: true,
-                            style: AppTextStyles.input,
-                            decoration: poskoInputDecoration(
-                              hintText: 'Pilih satuan',
-                            ),
-                            items: _unitOptions
-                                .map((u) => DropdownMenuItem(
-                                      value: u,
-                                      child: Text(u),
-                                    ))
-                                .toList(),
+                          SatuanField(
+                            value: _selectedUnit,
                             onChanged: (value) =>
                                 setState(() => _selectedUnit = value),
-                            validator: (value) =>
-                                value == null || value.trim().isEmpty
-                                    ? 'Pilih satuan'
-                                    : null,
                           ),
                         ],
                       ),
@@ -368,6 +360,12 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
                 ),
                 const SizedBox(height: 16),
                 const PoskoFieldLabel('Foto Kondisi Lapangan'),
+                const SizedBox(height: 4),
+                // FR-09: bukti bahwa kebutuhan ini nyata di lapangan.
+                const Text(
+                  'Bukti kebutuhan di posko, mis. stok air habis atau pengungsi belum punya selimut.',
+                  style: TextStyle(fontSize: 13, color: AppColors.muted),
+                ),
                 const SizedBox(height: 8),
                 _PhotoBox(
                   hasPhoto: _hasPhoto,

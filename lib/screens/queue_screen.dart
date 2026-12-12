@@ -128,7 +128,10 @@ class _QueueScreenState extends State<QueueScreen> {
             final filtered = _applyFilter(allPending);
             final online = AppState.instance.isOnline;
             final syncing = AppState.instance.isSyncing;
-            final canSync = online && allPending.isNotEmpty && !syncing;
+            // Kirim berjalan otomatis; tombol hanya untuk coba ulang data
+            // yang GAGAL (FR-17), bukan tombol kirim biasa.
+            final failed = ItemRepository.instance.failedCount;
+            final canRetry = online && failed > 0 && !syncing;
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(
@@ -210,29 +213,30 @@ class _QueueScreenState extends State<QueueScreen> {
                             : () => _confirmDelete(context, item),
                       ),
                     ),
-                const SizedBox(height: 16),
-                PoskoPrimaryButton(
-                  label: 'Sinkronkan Sekarang',
-                  onPressed: canSync
-                      ? () async {
-                          final ok = await AppState.instance.syncNow();
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ok
-                                      ? 'Sinkronisasi selesai · data masuk ke menu Laporan & Log Sinkronisasi'
-                                      : 'Sinkronisasi gagal · cek status server di Log Sinkronisasi',
-                                ),
-                                backgroundColor:
-                                    ok ? AppColors.accent : AppColors.danger,
-                              ),
-                            );
-                        }
-                      : null,
-                ),
+                if (canRetry) ...[
+                  const SizedBox(height: 16),
+                  PoskoPrimaryButton(
+                    // FR-17: opsi coba ulang saat ada data yang gagal terkirim.
+                    label: 'Coba Kirim Ulang Sekarang',
+                    onPressed: () async {
+                      final ok = await AppState.instance.syncNow();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok
+                                  ? 'Berhasil terkirim · data masuk ke menu Laporan & Log Sinkronisasi'
+                                  : 'Masih gagal · aplikasi tetap mencoba otomatis',
+                            ),
+                            backgroundColor:
+                                ok ? AppColors.accent : AppColors.danger,
+                          ),
+                        );
+                    },
+                  ),
+                ],
               ],
             );
           },

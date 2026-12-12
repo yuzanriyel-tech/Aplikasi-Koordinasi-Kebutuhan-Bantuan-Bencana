@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../data/distribution_repository.dart';
 import '../data/penerimaan_repository.dart';
 import '../models/penyaluran.dart';
-import '../routes/app_routes.dart';
 import '../services/notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
@@ -291,23 +290,8 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: PoskoAppBar(
-        title: 'Riwayat Penyaluran',
-        actions: [
-          IconButton(
-            tooltip: 'Terima Bantuan',
-            icon: const Icon(Icons.move_to_inbox_rounded,
-                color: AppColors.primary, size: 25),
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.receiveAid),
-          ),
-          IconButton(
-            tooltip: 'Rekap Stok Posko',
-            icon: const Icon(Icons.bar_chart_rounded,
-                color: AppColors.ink, size: 26),
-            onPressed: _bukaStok,
-          ),
-        ],
-      ),
+      // Catat bantuan masuk cukup satu pintu: kartu di Beranda.
+      appBar: const PoskoAppBar(title: 'Riwayat Penyaluran'),
       body: ListenableBuilder(
         listenable: Listenable.merge([PenerimaanRepository.instance, _distRepo]),
         builder: (context, _) {
@@ -322,18 +306,21 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
               92,
             ),
             children: [
+              // Pintu ke Rekap Stok. Jumlah penyaluran tidak diulang di sini
+              // karena daftarnya sudah tampil di bawah.
               PoskoBanner(
                 icon: Icons.inventory_2_outlined,
-                title: '${riwayat.length} penyaluran tercatat',
-                subtitle:
-                    'Bantuan untuk $jumlahWarga warga · ketuk untuk lihat Rekap Stok',
+                title: 'Rekap Stok Posko',
+                subtitle: riwayat.isEmpty
+                    ? '${_distRepo.stok.length} jenis barang siap disalurkan · ketuk untuk lihat'
+                    : '$jumlahWarga warga sudah menerima · ketuk untuk lihat stok',
                 onTap: _bukaStok,
               ),
               if (riwayat.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 16),
                   child: PoskoBanner(
-                    icon: Icons.check_circle_outline_rounded,
+                    icon: Icons.info_outline_rounded,
                     title: 'Belum ada penyaluran',
                     subtitle: 'Ketuk tombol + Tambah untuk mencatat penyaluran',
                     tinted: true,
