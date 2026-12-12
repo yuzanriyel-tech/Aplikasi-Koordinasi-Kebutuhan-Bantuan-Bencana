@@ -11,6 +11,7 @@ const {
   verifyPassword,
 } = require('./db');
 const { signToken, requireAuth } = require('./auth');
+const { validateRegister, validateSync } = require('./validators');
 
 const MAX_PHOTO_BYTES = 1024 * 1024; // 1 MB sesuai PRD
 const ALLOWED_IMAGE_MIME = {
@@ -108,7 +109,7 @@ function createApp(dbPath, options = {}) {
 
   // --- MODUL DASAR: AUTENTIKASI & PROFIL ---
 
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', validateRegister, (req, res) => {
     const {
       name,
       phone,
@@ -395,7 +396,7 @@ function createApp(dbPath, options = {}) {
     `),
   };
 
-  app.post('/api/sync', requireAuth, (req, res) => {
+  app.post('/api/sync', requireAuth, validateSync, (req, res) => {
     const phone = req.user.phone;
     const kebutuhanList = Array.isArray(req.body?.kebutuhan)
       ? req.body.kebutuhan
@@ -801,6 +802,14 @@ function createApp(dbPath, options = {}) {
     });
 
     res.json({ ok: true, count: stok.length, data: stok });
+  });
+
+    app.use((err, _req, res, _next) => {
+    console.error(err);
+    const status = err.status || err.statusCode || 500;
+    const message =
+      status < 500 ? 'Format data tidak valid.' : 'Terjadi kesalahan di server.';
+    res.status(status).json({ ok: false, message });
   });
 
   app.locals.db = db;
