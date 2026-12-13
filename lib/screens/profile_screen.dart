@@ -7,10 +7,12 @@ import '../services/notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../utils/validators.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_osm_map.dart';
 import '../widgets/posko_widgets.dart';
+import '../widgets/push_device_card.dart';
 
 /// Layar Profil Posko (Modul Dasar — FR-03, FR-04, FR-05).
 /// Memungkinkan pengguna melihat dan memperbarui data penanggung jawab,
@@ -91,9 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Profil posko berhasil diperbarui')),
-    );
+    AppToast.show(context, 'Profil posko berhasil diperbarui');
     Navigator.maybePop(context);
   }
 
@@ -179,7 +179,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Peran: Posko Bencana · $coords',
+                              // Koordinat cukup ditampilkan di bawah peta.
+                              'Peran: Posko Bencana',
                               style: const TextStyle(
                                 fontSize: 13,
                                 color: AppColors.muted,
@@ -285,6 +286,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   isDanger: true,
                   onPressed: _logout,
                 ),
+                const SizedBox(height: 22),
+                const PushDeviceCard(),
               ],
             ),
           ),

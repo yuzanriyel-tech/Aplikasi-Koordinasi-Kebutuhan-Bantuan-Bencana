@@ -38,6 +38,7 @@ class SyncMetaRepository extends ChangeNotifier {
 
   final List<SyncTombstone> _tombstones = [];
   final Map<String, int> _lastPull = {};
+  final Map<String, String> _values = {};
   bool _loaded = false;
 
   Future<void> init() async {
@@ -61,6 +62,8 @@ class SyncMetaRepository extends ChangeNotifier {
       final key = row['key'] as String;
       if (key.startsWith('last_pull_at:')) {
         _lastPull[key] = int.tryParse(row['value'] as String) ?? 0;
+      } else {
+        _values[key] = (row['value'] as String?) ?? '';
       }
     }
     notifyListeners();
@@ -99,7 +102,33 @@ class SyncMetaRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Menghapus tombstone yang belum terkirim & mereset kursor pull akun
+  /// [phone] agar seluruh datanya ditarik ulang dari server.
+  Future<void> resetForAccount(String phone) async {
+    _tombstones.clear();
+    _lastPull.remove(_key(phone));
+    notifyListeners();
+    final db = await PoskoDatabase.instance.database;
+    if (db == null) return;
+    await db.delete('sync_tombstones');
+    await db.delete('sync_meta', where: 'key = ?', whereArgs: [_key(phone)]);
+  }
+
   static String _key(String phone) => 'last_pull_at:$phone';
+
+  /// Nilai pengaturan sederhana (mis. alamat server) yang tersimpan di SQLite.
+  String? value(String key) => _values[key];
+
+  Future<void> setValue(String key, String value) async {
+    _values[key] = value;
+    final db = await PoskoDatabase.instance.database;
+    if (db == null) return;
+    await db.insert(
+      'sync_meta',
+      {'key': key, 'value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
 
   /// Kursor pull terakhir (waktu server, ms) untuk akun [phone]; 0 = belum pernah.
   int lastPullAt(String phone) => _lastPull[_key(phone)] ?? 0;

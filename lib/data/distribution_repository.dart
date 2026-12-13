@@ -44,24 +44,30 @@ class DistributionRepository extends ChangeNotifier {
     final db = await PoskoDatabase.instance.database;
     if (db == null) return;
 
+    // Data contoh (seed) hanya untuk test & tampilan awal versi lama.
+    // Di HP sungguhan dihapus agar tidak ada data palsu berstatus Terkirim.
+    await db.delete(
+      'penyaluran_bantuan',
+      where: 'client_id LIKE ?',
+      whereArgs: ['%-seed-%'],
+    );
     final rows =
         await db.query('penyaluran_bantuan', orderBy: 'tanggal DESC');
-    if (rows.isEmpty) {
-      final batch = db.batch();
-      for (final p in _riwayat) {
-        batch.insert(
-          'penyaluran_bantuan',
-          p.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      await batch.commit(noResult: true);
-    } else {
-      _riwayat
-        ..clear()
-        ..addAll(rows.map(Penyaluran.fromMap));
+    _riwayat.clear(); // database kosong = belum ada data, tanpa data contoh
+    if (rows.isNotEmpty) {
+      _riwayat.addAll(rows.map(Penyaluran.fromMap));
     }
     notifyListeners();
+  }
+
+  /// Menghapus seluruh data penyaluran di HP (dipakai saat akun lain masuk
+  /// di HP ini, agar data antar-akun tidak tercampur — NFR-11).
+  Future<void> clearLocal() async {
+    _riwayat.clear();
+    notifyListeners();
+    final db = await PoskoDatabase.instance.database;
+    if (db == null) return;
+    await db.delete('penyaluran_bantuan');
   }
 
   List<Penyaluran> get riwayat => List.unmodifiable(_riwayat);
@@ -70,18 +76,30 @@ class DistributionRepository extends ChangeNotifier {
       .where((p) => p.syncStatus != SyncStatus.sent)
       .toList(growable: false);
 
-  /// Daftar rekap stok posko: `Total Diterima (Modul D) - Total Tersalur (Modul E)`.
+  /// Kunci unik stok: pasangan `(jenisBarang, satuan)` (case-insensitive)
+  /// agar barang yang sama dengan satuan berbeda (mis. Air Mineral botol vs dus)
+  /// tidak digabung menjadi satu.
+  static String stockKey(String jenisBarang, String satuan) {
+    final nama = jenisBarang.trim().toLowerCase();
+    final unit = satuan.trim().isEmpty ? 'unit' : satuan.trim().toLowerCase();
+    return '$nama|$unit';
+  }
+
+  /// Daftar rekap stok posko: `Total Diterima (Modul D) - Total Tersalur (Modul E)`,
+  /// dikelompokkan per pasangan `(jenisBarang, satuan)`.
   List<StokBarang> get stok {
     final receivedItems = PenerimaanRepository.instance.items;
 
     final Map<String, ({String nama, String satuan, int total})> aggregated = {};
     for (final entry in receivedItems) {
-      final key = entry.jenisBarang.trim().toLowerCase();
+      final satuan =
+          entry.satuan.trim().isEmpty ? 'unit' : entry.satuan.trim();
+      final key = stockKey(entry.jenisBarang, satuan);
       final existing = aggregated[key];
       if (existing == null) {
         aggregated[key] = (
           nama: entry.jenisBarang.trim(),
-          satuan: entry.satuan.trim().isEmpty ? 'unit' : entry.satuan.trim(),
+          satuan: satuan,
           total: entry.jumlahDiterima,
         );
       } else {
@@ -95,7 +113,7 @@ class DistributionRepository extends ChangeNotifier {
 
     final Map<String, int> tersalurByKey = {};
     for (final p in _riwayat) {
-      final key = p.jenisBarang.trim().toLowerCase();
+      final key = stockKey(p.jenisBarang, p.satuan);
       tersalurByKey[key] = (tersalurByKey[key] ?? 0) + p.jumlah;
     }
 
@@ -197,7 +215,7 @@ class DistributionRepository extends ChangeNotifier {
     var changed = 0;
     for (final row in rows) {
       final clientId = row['client_id']?.toString();
-      if (clientId == null) continue;
+      if (clientId == null || clientId.contains('-seed-')) continue;
       if (SyncMetaRepository.instance
           .hasTombstone(SyncMetaRepository.entityPenyaluran, clientId)) {
         continue;

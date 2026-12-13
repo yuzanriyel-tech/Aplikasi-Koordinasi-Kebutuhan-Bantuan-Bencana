@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../models/item.dart';
 import '../models/posko_location.dart';
-import '../screens/catatan_form_screen.dart';
 import '../screens/detail_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/landing_screen.dart';
@@ -36,7 +35,6 @@ class AppRoutes {
   static const String receiveAid = '/receive-aid';
   static const String distribution = '/distribution';
   static const String detail = '/detail';
-  static const String catatanForm = '/catatan-form';
 
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -84,8 +82,6 @@ class AppRoutes {
           return _page<void>(settings, DetailScreen(item: args));
         }
         return null;
-      case catatanForm:
-        return _page<String>(settings, const CatatanFormScreen());
       default:
         return null;
     }

@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- HTTP biasa hanya diizinkan saat debug (server lokal di laptop).
+         Versi rilis wajib HTTPS (Railway) sesuai NFR-10. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

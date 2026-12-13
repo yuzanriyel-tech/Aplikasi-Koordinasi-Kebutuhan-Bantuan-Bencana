@@ -7,6 +7,7 @@ import '../services/lokasi_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/need_card.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_bottom_nav.dart';
@@ -58,11 +59,7 @@ class _QueueScreenState extends State<QueueScreen> {
     );
     if (confirmed != true || !context.mounted) return;
     ItemRepository.instance.remove(item.id);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Data dihapus dari antrean')),
-      );
+    AppToast.show(context, 'Data dihapus dari antrean');
   }
 
   Future<void> _refreshGps(BuildContext context, Item item) async {
@@ -75,30 +72,20 @@ class _QueueScreenState extends State<QueueScreen> {
           longitude: pos.longitude,
         ),
       );
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              'Koordinat GPS ${item.title} diperbarui (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})',
-            ),
-          ),
-        );
+      AppToast.show(
+        context,
+        'Koordinat GPS ${item.title} diperbarui (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})',
+      );
     } catch (e) {
       if (!context.mounted) return;
       final msg = e.toString().replaceFirst('Exception: ', '');
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              msg.isEmpty
-                  ? 'GPS tidak tersedia, tetap menggunakan koordinat posko tersimpan.'
-                  : msg,
-            ),
-            backgroundColor: AppColors.danger,
-          ),
-        );
+      AppToast.show(
+        context,
+        msg.isEmpty
+            ? 'GPS tidak tersedia, tetap menggunakan koordinat posko tersimpan.'
+            : msg,
+        isError: true,
+      );
     }
   }
 
@@ -128,7 +115,10 @@ class _QueueScreenState extends State<QueueScreen> {
             final filtered = _applyFilter(allPending);
             final online = AppState.instance.isOnline;
             final syncing = AppState.instance.isSyncing;
-            final canSync = online && allPending.isNotEmpty && !syncing;
+            // Kirim berjalan otomatis; tombol hanya untuk coba ulang data
+            // yang GAGAL (FR-17), bukan tombol kirim biasa.
+            final failed = ItemRepository.instance.failedCount;
+            final canRetry = online && failed > 0 && !syncing;
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(
@@ -210,29 +200,24 @@ class _QueueScreenState extends State<QueueScreen> {
                             : () => _confirmDelete(context, item),
                       ),
                     ),
-                const SizedBox(height: 16),
-                PoskoPrimaryButton(
-                  label: 'Sinkronkan Sekarang',
-                  onPressed: canSync
-                      ? () async {
-                          final ok = await AppState.instance.syncNow();
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ok
-                                      ? 'Sinkronisasi selesai · data masuk ke menu Laporan & Log Sinkronisasi'
-                                      : 'Sinkronisasi gagal · cek status server di Log Sinkronisasi',
-                                ),
-                                backgroundColor:
-                                    ok ? AppColors.accent : AppColors.danger,
-                              ),
-                            );
-                        }
-                      : null,
-                ),
+                if (canRetry) ...[
+                  const SizedBox(height: 16),
+                  PoskoPrimaryButton(
+                    // FR-17: opsi coba ulang saat ada data yang gagal terkirim.
+                    label: 'Coba Kirim Ulang Sekarang',
+                    onPressed: () async {
+                      final ok = await AppState.instance.syncNow();
+                      if (!context.mounted) return;
+                      AppToast.show(
+                        context,
+                        ok
+                            ? 'Berhasil terkirim · data masuk ke menu Laporan & Log Sinkronisasi'
+                            : 'Masih gagal · aplikasi tetap mencoba otomatis',
+                        isError: !ok,
+                      );
+                    },
+                  ),
+                ],
               ],
             );
           },

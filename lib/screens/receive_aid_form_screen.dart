@@ -6,13 +6,13 @@ import '../models/item.dart';
 import '../models/laporan_bantuan.dart';
 import '../models/penerimaan.dart';
 import '../services/notification_service.dart';
-import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/validators.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
+import '../widgets/satuan_field.dart';
 
 /// Form Pencatatan Penerimaan Bantuan Masuk (Modul D — FR-25 & FR-26).
 /// Mendukung dua jalur:
@@ -29,19 +29,6 @@ class ReceiveAidFormScreen extends StatefulWidget {
 }
 
 class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
-  static const _daftarSatuan = [
-    'kg',
-    'dus',
-    'botol',
-    'lembar',
-    'paket',
-    'unit',
-    'buah',
-    'pak',
-    'liter',
-    'kotak',
-    'helai',
-  ];
 
   final _formKey = GlobalKey<FormState>();
   final _jenisCtrl = TextEditingController();
@@ -49,16 +36,11 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
   final _catatanCtrl = TextEditingController();
 
   String? _satuan;
+
+  // Ditentukan sekali saat halaman dibuka: satuan dari laporan dikunci.
+  bool _dariLaporan = false;
   bool _saving = false;
   bool _submitted = false;
-
-  List<String> get _opsiSatuan {
-    final list = List<String>.of(_daftarSatuan);
-    if (_satuan != null && _satuan!.isNotEmpty && !list.contains(_satuan)) {
-      list.insert(0, _satuan!);
-    }
-    return list;
-  }
 
   @override
   void initState() {
@@ -66,10 +48,16 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
     final report = widget.fromReport;
     if (report != null) {
       _jenisCtrl.text = report.namaKebutuhan;
-      if (report.quantityInt > 0) {
-        _jumlahCtrl.text = '${report.quantityInt}';
+      // Isi otomatis dengan SISA yang belum diterima (bukan jumlah penuh),
+      // agar penerimaan bertahap tidak tercatat dobel.
+      final sudahDiterima = PenerimaanRepository.instance
+          .totalReceivedForKebutuhan(report.clientId);
+      final sisa = report.quantityInt - sudahDiterima;
+      if (sisa > 0) {
+        _jumlahCtrl.text = '$sisa';
       }
       _satuan = report.unit.isNotEmpty ? report.unit : null;
+      _dariLaporan = _satuan != null;
     }
   }
 
@@ -103,9 +91,9 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
       satuan: satuan,
       catatan: catatan,
       receivedAt: now,
-      syncStatus: AppState.instance.isOnline
-          ? SyncStatus.sent
-          : SyncStatus.pending,
+      // Selalu `pending` dulu: status "Terkirim" hanya setelah server
+      // mengonfirmasi (aturan PRD). Saat online, AppState langsung mengirimnya.
+      syncStatus: SyncStatus.pending,
     );
 
     PenerimaanRepository.instance.add(entry);
@@ -198,23 +186,21 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
                         children: [
                           const PoskoFieldLabel('Satuan'),
                           const SizedBox(height: 8),
-                          DropdownButtonFormField<String>(
-                            initialValue: _satuan,
-                            isExpanded: true,
-                            style: AppTextStyles.input,
-                            decoration: poskoInputDecoration(
-                              hintText: 'Pilih satuan',
+                          // Dari laporan: satuan mengikuti laporan (terkunci)
+                          // agar stok tidak tercampur satuan berbeda.
+                          if (_dariLaporan)
+                            InputDecorator(
+                              decoration: poskoInputDecoration(),
+                              child: Text(
+                                _satuan ?? '-',
+                                style: AppTextStyles.input,
+                              ),
+                            )
+                          else
+                            SatuanField(
+                              value: _satuan,
+                              onChanged: (v) => setState(() => _satuan = v),
                             ),
-                            items: _opsiSatuan
-                                .map((s) => DropdownMenuItem(
-                                      value: s,
-                                      child: Text(s),
-                                    ))
-                                .toList(),
-                            onChanged: (v) => setState(() => _satuan = v),
-                            validator: (v) =>
-                                v == null || v.isEmpty ? 'Pilih satuan' : null,
-                          ),
                         ],
                       ),
                     ),

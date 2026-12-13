@@ -6,6 +6,7 @@ import '../models/posko_location.dart';
 import '../services/location_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_osm_map.dart';
 import '../widgets/posko_widgets.dart';
@@ -58,26 +59,19 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
         _source = _LocationSource.gps;
       });
       _mapController.move(gpsPoint, 16);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Lokasi GPS terdeteksi'),
-            duration: Duration(seconds: 2),
-          ),
-        );
+      AppToast.show(
+        context,
+        'Lokasi GPS terdeteksi',
+        duration: const Duration(seconds: 2),
+      );
     } else {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              result.message ?? 'Gagal mendeteksi GPS. Ketuk peta untuk memilih manual.',
-            ),
-            backgroundColor: AppColors.danger,
-            duration: const Duration(seconds: 3),
-          ),
-        );
+      AppToast.show(
+        context,
+        result.message ??
+            'Gagal mendeteksi GPS. Ketuk peta untuk memilih manual.',
+        isError: true,
+        duration: const Duration(seconds: 3),
+      );
     }
   }
 
@@ -176,17 +170,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               const SizedBox(height: 14),
               PoskoPrimaryButton(
                 label: 'Simpan Lokasi',
-                onPressed: () {
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      const SnackBar(
-                        content: Text('Lokasi disimpan'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  Navigator.pop(context, _location);
-                },
+                onPressed: () => Navigator.pop(context, _location),
               ),
             ],
           ),

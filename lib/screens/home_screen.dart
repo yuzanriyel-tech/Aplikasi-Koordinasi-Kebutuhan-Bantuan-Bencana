@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../data/auth_repository.dart';
 import '../data/item_repository.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
@@ -13,6 +12,7 @@ import '../widgets/posko_bottom_nav.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
 import '../widgets/state_view.dart';
+import 'riwayat_laporan_page.dart';
 import '../widgets/status_widgets.dart';
 
 /// Beranda: status koneksi, tombol Terima Bantuan, Profil & Keluar, dan kebutuhan terbaru.
@@ -63,23 +63,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (keluar == true) SystemNavigator.pop();
   }
 
-  Future<void> _logout() async {
-    final keluar = await showPoskoDialog(
-      context,
-      title: 'Keluar dari akun?',
-      message: 'Anda akan keluar dan kembali ke halaman Masuk.',
-      confirmLabel: 'Keluar',
-      cancelLabel: 'Batal',
-    );
-    if (keluar != true || !mounted) return;
-    AuthRepository.instance.logout();
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      AppRoutes.login,
-      (route) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -92,25 +75,14 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: AppColors.surface,
         appBar: PoskoAppBar(
           title: 'Beranda',
+          // Satu pintu per fungsi: Terima Bantuan lewat kartu di bawah,
+          // Keluar Akun ada di halaman Profil.
           actions: [
-            IconButton(
-              tooltip: 'Terima Bantuan',
-              icon: const Icon(Icons.move_to_inbox_rounded,
-                  color: AppColors.primary, size: 25),
-              onPressed: () =>
-                  Navigator.pushNamed(context, AppRoutes.receiveAid),
-            ),
             IconButton(
               tooltip: 'Profil Posko',
               icon: const Icon(Icons.person_outline_rounded,
                   color: AppColors.ink, size: 25),
               onPressed: () => Navigator.pushNamed(context, AppRoutes.profile),
-            ),
-            IconButton(
-              tooltip: 'Keluar',
-              icon: const Icon(Icons.logout_rounded,
-                  color: AppColors.danger, size: 24),
-              onPressed: _logout,
             ),
           ],
         ),
@@ -160,6 +132,16 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           children: [
             const ConnectionBanner(),
+            const SizedBox(height: 14),
+            // Akses cepat Penerimaan Bantuan (Modul D): sumber penambahan stok,
+            // dibuat jelas agar tidak hanya berupa ikon kecil di bilah atas.
+            PoskoBanner(
+              icon: Icons.move_to_inbox_rounded,
+              title: 'Catat Bantuan Masuk',
+              subtitle:
+                  'Bantuan sudah tiba di posko? Catat di sini agar stok bertambah.',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.receiveAid),
+            ),
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -172,18 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: AppColors.ink,
                   ),
                 ),
-                GestureDetector(
-                  onTap: () =>
-                      Navigator.pushNamed(context, AppRoutes.requirements),
-                  child: const Text(
-                    'Lihat semua',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                ),
+                // "Lihat semua" dihapus: sama dengan menu Kebutuhan di bawah.
               ],
             ),
             const SizedBox(height: 12),
@@ -200,11 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: NeedCard(
                     item: item,
-                    onTap: () => Navigator.pushNamed(
-                      context,
-                      AppRoutes.detail,
-                      arguments: item,
-                    ),
+                    onTap: () => RiwayatLaporanPage.bukaDetail(context, item),
                   ),
                 ),
           ],

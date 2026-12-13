@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "289321646543",
+    "project_id": "poskosync",
+    "storage_bucket": "poskosync.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:289321646543:android:af491596529dd5002ababa",
+        "android_client_info": {
+          "package_name": "com.example.first_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDmwBiR-o7BwoNIqL5VIw4TcBdw6nWICOg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

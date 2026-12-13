@@ -40,9 +40,11 @@ class LaporanBantuan {
       quantityInt: item.quantity,
       unit: item.unit,
       prioritas: item.urgency.label,
-      keterangan: item.note.trim().isEmpty
-          ? 'Belum ada keterangan tambahan.'
-          : item.note,
+      // Nilai asli (boleh kosong). Teks "Belum ada keterangan" hanya
+      // tampilan, jangan sampai ikut tersimpan saat laporan diedit.
+      keterangan: item.note.trim() == 'Belum ada keterangan tambahan.'
+          ? ''
+          : item.note.trim(),
       latitude: item.latitude,
       longitude: item.longitude,
       tanggalDibuat: item.createdAt,

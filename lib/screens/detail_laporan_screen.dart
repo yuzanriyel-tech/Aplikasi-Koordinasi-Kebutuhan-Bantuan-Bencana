@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../data/item_repository.dart';
+import '../data/penerimaan_repository.dart';
+import '../models/item.dart';
 import '../models/laporan_bantuan.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_photo.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_osm_map.dart';
@@ -35,11 +40,32 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} $jam:$menit';
   }
 
+  Item? get _item => ItemRepository.instance.byId(_laporan.id);
+
+  /// Status penerimaan bantuan untuk laporan ini (alur Laporan -> Penerimaan).
+  String _statusBantuan() {
+    final diterima = PenerimaanRepository.instance
+        .totalReceivedForKebutuhan(_laporan.clientId);
+    if (diterima <= 0) return 'Belum diterima';
+    if (_laporan.quantityInt > 0 && diterima < _laporan.quantityInt) {
+      return 'Diterima $diterima dari ${_laporan.jumlah}';
+    }
+    return 'Sudah diterima';
+  }
+
   Future<void> _hapusLaporan() async {
+    // Jelaskan akibatnya bila bantuan untuk laporan ini sudah diterima:
+    // catatan penerimaan & stok posko TIDAK ikut terhapus.
+    final diterima = PenerimaanRepository.instance
+        .totalReceivedForKebutuhan(_laporan.clientId);
     final yakin = await showPoskoDialog(
       context,
       title: 'Hapus laporan ini?',
-      message: 'Laporan akan dihapus dari riwayat dan tidak bisa dikembalikan.',
+      message: diterima > 0
+          ? 'Laporan akan dihapus dari riwayat dan tidak bisa dikembalikan. '
+              'Bantuan yang sudah diterima ($diterima ${_laporan.unit}) tetap '
+              'tercatat di Penerimaan Bantuan dan stok posko tidak berubah.'
+          : 'Laporan akan dihapus dari riwayat dan tidak bisa dikembalikan.',
       confirmLabel: 'Ya, hapus',
       cancelLabel: 'Batal',
     );
@@ -60,11 +86,7 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
     if (hasil != null && mounted) {
       setState(() => _laporan = hasil);
       widget.onUpdate(hasil);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Laporan diperbarui')),
-        );
+      AppToast.show(context, 'Laporan diperbarui');
     }
   }
 
@@ -84,13 +106,7 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
       appBar: PoskoAppBar(
         title: 'Detail Laporan',
         showBack: true,
-        actions: [
-          IconButton(
-            tooltip: 'Edit Laporan',
-            icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
-            onPressed: _editKeterangan,
-          ),
-        ],
+        // Edit cukup lewat tombol "Edit Laporan" di bawah (tanpa ikon ganda).
       ),
       body: SafeArea(
         child: ListView(
@@ -110,17 +126,24 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryTint,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.inventory_2_outlined,
-                      size: 28,
-                      color: AppColors.primary,
+                  // Foto kondisi lapangan dari data kebutuhan (jika ada).
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: AppPhoto(
+                      localPath: _item?.photoPath,
+                      remoteUrl: _item?.photoUrl,
+                      width: 64,
+                      height: 64,
+                      fallback: Container(
+                        width: 64,
+                        height: 64,
+                        color: AppColors.primaryTint,
+                        child: const Icon(
+                          Icons.inventory_2_outlined,
+                          size: 28,
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -180,7 +203,9 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    _laporan.keterangan,
+                    _laporan.keterangan.isEmpty
+                        ? 'Belum ada keterangan tambahan.'
+                        : _laporan.keterangan,
                     style: const TextStyle(
                       height: 1.45,
                       fontSize: 15,
@@ -194,8 +219,7 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
             PoskoBanner(
               icon: Icons.location_on_outlined,
               title: 'Koordinat GPS Posko',
-              subtitle:
-                  '$koordinat · diperbarui ${_tanggal(_laporan.terakhirDiperbarui)}',
+              subtitle: koordinat,
               tinted: true,
             ),
             const SizedBox(height: 12),
@@ -224,10 +248,14 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
                     value: _tanggal(_laporan.tanggalDibuat),
                   ),
                   _InfoRow(label: 'Dibuat Oleh', value: _laporan.dibuatOleh),
-                  _InfoRow(
-                    label: 'Terakhir Diperbarui',
-                    value: _tanggal(_laporan.terakhirDiperbarui),
-                  ),
+                  _InfoRow(label: 'Status Bantuan', value: _statusBantuan()),
+                  // Hanya tampil jika laporan pernah diubah (bukan tanggal yang sama).
+                  if (_tanggal(_laporan.terakhirDiperbarui) !=
+                      _tanggal(_laporan.tanggalDibuat))
+                    _InfoRow(
+                      label: 'Terakhir Diperbarui',
+                      value: _tanggal(_laporan.terakhirDiperbarui),
+                    ),
                 ],
               ),
             ),

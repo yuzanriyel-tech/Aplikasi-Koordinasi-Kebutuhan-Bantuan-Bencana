@@ -12,6 +12,7 @@ const {
 } = require('./db');
 const { signToken, requireAuth } = require('./auth');
 const { validateRegister, validateSync } = require('./validators');
+const { createNotifier } = require('./fcm');
 
 const MAX_PHOTO_BYTES = 1024 * 1024; // 1 MB sesuai PRD
 const ALLOWED_IMAGE_MIME = {
@@ -76,6 +77,12 @@ function createApp(dbPath, options = {}) {
   fs.mkdirSync(uploadDir, { recursive: true });
 
   const app = express();
+
+  // Push notification FCM (opsional): tanpa kredensial, server tetap normal.
+  const notifier = createNotifier(
+    db,
+    options.pushSender !== undefined ? options.pushSender : undefined
+  );
 
   app.use(cors());
   app.use(express.json({ limit: '5mb' }));
@@ -281,6 +288,9 @@ function createApp(dbPath, options = {}) {
         db.prepare(
           'UPDATE uploads SET account_phone = ? WHERE account_phone = ?'
         ).run(newPhone, current.phone);
+        db.prepare(
+          'UPDATE device_tokens SET account_phone = ? WHERE account_phone = ?'
+        ).run(newPhone, current.phone);
         db.prepare('DELETE FROM accounts WHERE phone = ?').run(current.phone);
         db.exec('COMMIT');
       } catch (err) {
@@ -310,6 +320,45 @@ function createApp(dbPath, options = {}) {
       token,
       account: sanitizeAccount(updated),
     });
+  });
+
+  // --- PUSH NOTIFICATION FCM: DAFTAR / HAPUS PERANGKAT ---
+
+  function readFid(req) {
+    const fid = String(req.body?.fid || '').trim();
+    return fid.length >= 10 && fid.length <= 512 ? fid : '';
+  }
+
+  // Dipanggil aplikasi setelah login / saat Installation ID berubah.
+  app.post('/api/fcm/token', requireAuth, (req, res) => {
+    const fid = readFid(req);
+    if (!fid) {
+      return res
+        .status(400)
+        .json({ ok: false, message: 'Installation ID (fid) tidak valid.' });
+    }
+    // Satu perangkat hanya terhubung ke satu akun (akun terakhir yang login).
+    db.prepare(
+      `INSERT INTO device_tokens (fid, account_phone, platform, updated_at)
+       VALUES (?, ?, 'android', ?)
+       ON CONFLICT(fid) DO UPDATE SET
+         account_phone = excluded.account_phone,
+         updated_at = excluded.updated_at`
+    ).run(fid, req.user.phone, Date.now());
+    return res.json({ ok: true, push_enabled: notifier.enabled });
+  });
+
+  // Dipanggil saat logout. Tidak wajib token karena sesi lokal sudah dihapus;
+  // FID bersifat acak dan hanya diketahui perangkat itu sendiri.
+  app.delete('/api/fcm/token', (req, res) => {
+    const fid = readFid(req);
+    if (!fid) {
+      return res
+        .status(400)
+        .json({ ok: false, message: 'Installation ID (fid) tidak valid.' });
+    }
+    const result = db.prepare('DELETE FROM device_tokens WHERE fid = ?').run(fid);
+    return res.json({ ok: true, deleted: result.changes });
   });
 
   // --- MODUL C: SINKRONISASI BATCH ANTI-DUPLIKAT (UNIQUE client_id) ---
@@ -396,6 +445,43 @@ function createApp(dbPath, options = {}) {
     `),
   };
 
+  /**
+   * Aturan notifikasi (tidak dobel):
+   * - LOKAL (di HP, langsung saat aksi): simpan kebutuhan, antrean offline,
+   *   gagal sinkron, laporan diubah/dihapus, bantuan diterima, stok kritis.
+   * - FCM (dari server, setelah data benar-benar diterima server): SATU pesan
+   *   per sinkronisasi yang membawa data baru/berubah (FR-20). Jika ada
+   *   kebutuhan urgensi tinggi, pesan yang sama dikirim di saluran prioritas
+   *   tertinggi (FR-26). Penghapusan saja TIDAK dikirim lewat FCM karena sudah
+   *   dikonfirmasi notifikasi lokal di HP.
+   */
+  function notifySyncResult(phone, { total, urgentNew, laporanChanged }) {
+    if (total <= 0) return;
+
+    let body;
+    if (laporanChanged > 0 && laporanChanged === total) {
+      body = `Perubahan ${laporanChanged} laporan tersimpan di server.`;
+    } else {
+      body = `${total} data diterima server`;
+      if (urgentNew > 0) {
+        body += `, termasuk ${urgentNew} kebutuhan berurgensi TINGGI`;
+      }
+      body += '.';
+    }
+
+    void notifier.notifyAccount(phone, {
+      title: urgentNew > 0
+        ? 'Kebutuhan Urgensi Tinggi Terkirim'
+        : 'Sinkronisasi Berhasil',
+      body,
+      data: {
+        type: laporanChanged > 0 || urgentNew > 0 ? 'riwayat' : 'sync',
+        ...(urgentNew > 0 ? { urgent: '1' } : {}),
+      },
+      urgent: urgentNew > 0,
+    });
+  }
+
   app.post('/api/sync', requireAuth, validateSync, (req, res) => {
     const phone = req.user.phone;
     const kebutuhanList = Array.isArray(req.body?.kebutuhan)
@@ -417,6 +503,12 @@ function createApp(dbPath, options = {}) {
     let syncedPenerimaan = 0;
     let syncedPenyaluran = 0;
     let syncedDeleted = 0;
+    // Untuk push notification FCM (FR-20 & FR-25)
+    let urgentNew = 0;
+    let laporanChanged = 0;
+    const findKebutuhan = db.prepare(
+      'SELECT client_id FROM kebutuhan WHERE client_id = ? AND account_phone = ?'
+    );
 
     db.exec('BEGIN');
     try {
@@ -424,6 +516,17 @@ function createApp(dbPath, options = {}) {
         if (!item?.client_id || !item?.title) continue;
         const createdAt = Number(item.created_at) || now;
         const updatedAt = Number(item.updated_at) || createdAt;
+        const existedBefore = Boolean(
+          findKebutuhan.get(String(item.client_id), phone)
+        );
+        if (existedBefore) {
+          laporanChanged++;
+        } else if (
+          String(item.urgency || '').toLowerCase() === 'tinggi' &&
+          !parseOptionalTimestamp(item.deleted_at)
+        ) {
+          urgentNew++;
+        }
         upsertKebutuhan.run(
           String(item.client_id),
           String(item.id || item.client_id),
@@ -511,6 +614,7 @@ function createApp(dbPath, options = {}) {
             updatedAt
           );
           syncedDeleted += result.changes;
+          if (entity === 'kebutuhan') laporanChanged += result.changes;
         }
       }
 
@@ -529,9 +633,17 @@ function createApp(dbPath, options = {}) {
       });
     }
 
+    const totalSynced = syncedKebutuhan + syncedPenerimaan + syncedPenyaluran;
+    notifySyncResult(phone, {
+      total: totalSynced,
+      urgentNew,
+      laporanChanged,
+    });
+
     return res.json({
       ok: true,
       synced_at: now,
+      push_enabled: notifier.enabled,
       summary: {
         kebutuhan: syncedKebutuhan,
         penerimaan: syncedPenerimaan,
@@ -769,13 +881,20 @@ function createApp(dbPath, options = {}) {
       .all(req.user.phone);
 
     const byKey = new Map();
+    const makeStockKey = (jenisBarang, satuan) => {
+      const nama = String(jenisBarang || '').trim().toLowerCase();
+      const unit = String(satuan || '').trim().toLowerCase() || 'unit';
+      return `${nama}|${unit}`;
+    };
+
     for (const r of received) {
-      const key = r.jenis_barang.trim().toLowerCase();
+      const satuan = String(r.satuan || '').trim() || 'unit';
+      const key = makeStockKey(r.jenis_barang, satuan);
       const existing = byKey.get(key);
       if (!existing) {
         byKey.set(key, {
           nama: r.jenis_barang.trim(),
-          satuan: r.satuan || 'unit',
+          satuan,
           total_diterima: Number(r.jumlah_diterima) || 0,
           total_tersalur: 0,
         });
@@ -785,7 +904,7 @@ function createApp(dbPath, options = {}) {
     }
 
     for (const d of distributed) {
-      const key = d.jenis_barang.trim().toLowerCase();
+      const key = makeStockKey(d.jenis_barang, d.satuan);
       const existing = byKey.get(key);
       if (existing) {
         existing.total_tersalur += Number(d.jumlah) || 0;

@@ -3,6 +3,7 @@ import 'dart:io' show InternetAddress, SocketException;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:vibration/vibration.dart';
 
 import '../data/auth_repository.dart';
@@ -14,7 +15,9 @@ import '../data/sync_meta_repository.dart';
 import '../models/posko_account.dart';
 import '../models/sync_log.dart';
 import '../services/api_service.dart';
+import '../services/background_sync.dart';
 import '../services/notification_service.dart';
+import '../services/push_service.dart';
 
 enum ConnectionMode { online, offline, waitingSync }
 
@@ -34,7 +37,15 @@ class AppState extends ChangeNotifier {
 
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   Timer? _retryTimer;
+  Timer? _autoSyncDebounce;
+  Timer? _syncRetryTimer;
+  static const _syncRetryEvery = Duration(seconds: 30);
+  int _lastPendingTotal = 0;
   int _checkId = 0;
+  bool _background = false; // true = berjalan di tugas latar belakang
+  bool _bgScheduled = false;
+  bool _appVisible = true;
+  AppLifecycleListener? _lifecycle;
 
   bool get isOnline => _online;
   bool get isSyncing => _syncing;
@@ -50,8 +61,24 @@ class AppState extends ChangeNotifier {
 
   Future<void> startMonitoring() async {
     if (_subscription != null) return;
+    _watchRepositories();
     final connectivity = Connectivity();
     _subscription = connectivity.onConnectivityChanged.listen(_onChanged);
+    // Jadwal sinkron Android hanya dipasang saat aplikasi DITINGGALKAN.
+    // Selama aplikasi dipakai, sinkron berjalan di aplikasi sendiri sehingga
+    // tidak ada proses latar belakang tambahan (tidak bikin lag).
+    _lifecycle = AppLifecycleListener(
+      onHide: () {
+        _appVisible = false;
+        _updateBackgroundJob();
+      },
+      onShow: () {
+        _appVisible = true;
+        _updateBackgroundJob();
+        if (_online && _hasQueue) syncNow();
+      },
+    );
+    unawaited(BackgroundSync.cancel()); // sisa jadwal dari sesi sebelumnya
     _onChanged(await connectivity.checkConnectivity());
   }
 
@@ -60,6 +87,87 @@ class AppState extends ChangeNotifier {
     _subscription = null;
     _retryTimer?.cancel();
     _retryTimer = null;
+    _autoSyncDebounce?.cancel();
+    _syncRetryTimer?.cancel();
+    _unwatchRepositories();
+    _lifecycle?.dispose();
+    _lifecycle = null;
+  }
+
+  // FR-17 / NFR-05: saat HP SUDAH online dan ada data baru/berubah dari modul
+  // mana pun (kebutuhan, edit riwayat, penerimaan, penyaluran), kirim otomatis
+  // tanpa menunggu koneksi putus-sambung (tidak perlu tombol kirim manual).
+  int get _pendingTotal =>
+      ItemRepository.instance.pendingCount +
+      PenerimaanRepository.instance.pendingItems.length +
+      DistributionRepository.instance.pendingItems.length;
+
+  void _watchRepositories() {
+    _lastPendingTotal = _pendingTotal;
+    ItemRepository.instance.addListener(_onDataChanged);
+    PenerimaanRepository.instance.addListener(_onDataChanged);
+    DistributionRepository.instance.addListener(_onDataChanged);
+  }
+
+  void _unwatchRepositories() {
+    ItemRepository.instance.removeListener(_onDataChanged);
+    PenerimaanRepository.instance.removeListener(_onDataChanged);
+    DistributionRepository.instance.removeListener(_onDataChanged);
+  }
+
+  /// FR-17 "retry gagal": server tidak terjangkau padahal HP online
+  /// (mis. server sedang deploy) -> coba lagi otomatis tiap 30 detik.
+  void _scheduleSyncRetry() {
+    if (_subscription == null) return; // hanya saat aplikasi berjalan (bukan test)
+    _syncRetryTimer?.cancel();
+    _syncRetryTimer = Timer(_syncRetryEvery, () {
+      if (_online && _pendingTotal > 0) syncNow();
+    });
+  }
+
+  bool get _hasQueue =>
+      _pendingTotal > 0 || SyncMetaRepository.instance.tombstones.isNotEmpty;
+
+  /// Ada antrean -> jadwalkan sinkron Android yang tetap jalan walau aplikasi
+  /// ditutup; antrean kosong -> batalkan jadwal.
+  void _updateBackgroundJob() {
+    final want = !_appVisible && _hasQueue;
+    if (want == _bgScheduled) return;
+    _bgScheduled = want;
+    unawaited(want ? BackgroundSync.schedule() : BackgroundSync.cancel());
+  }
+
+  /// Sinyal dari tugas latar belakang saat aplikasi masih hidup di memori.
+  /// Mengembalikan `true` jika antrean sudah kosong.
+  Future<bool> syncWhenSignalled() async {
+    if (!_online) await _onChanged(await Connectivity().checkConnectivity());
+    if (_online && _hasQueue) await syncNow();
+    return !_hasQueue;
+  }
+
+  /// Dipanggil tugas latar belakang saat aplikasi sudah DITUTUP.
+  /// Mengembalikan `true` jika antrean sudah kosong (tidak perlu diulang).
+  Future<bool> syncInBackground() async {
+    _background = true;
+    if (!_hasQueue) return true;
+    if (!await _canReachInternet()) return false;
+    _online = true;
+    await syncNow();
+    return !_hasQueue;
+  }
+
+  void _onDataChanged() {
+    _updateBackgroundJob();
+    final total = _pendingTotal;
+    final increased = total > _lastPendingTotal;
+    _lastPendingTotal = total;
+    if (!increased || !_online) return;
+    // Jeda singkat agar beberapa perubahan beruntun dikirim dalam satu batch.
+    _autoSyncDebounce?.cancel();
+    _autoSyncDebounce = Timer(const Duration(seconds: 2), () {
+      // syncNow() sudah mengantre jika sinkronisasi lain sedang berjalan.
+      if (_online && _pendingTotal > 0) syncNow();
+    });
   }
 
   Future<void> _onChanged(List<ConnectivityResult> results) async {
@@ -246,12 +354,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     if (pushResult != null && pushOk) {
-      await _vibrateOnSyncSuccess();
-      await NotificationService.instance.showSyncResultNotification(
-        success: true,
-        syncedCount: pushResult.totalSynced,
-        customMessage: '${pushResult.message}$pullNote',
-      );
+      _syncRetryTimer?.cancel();
+      await NotificationService.instance
+          .clearAfterSuccessfulSync(queueEmpty: _pendingTotal == 0);
+      if (!_background) await _vibrateOnSyncSuccess();
+      // FR-20: saat online, notifikasi "berhasil" dikirim server lewat FCM.
+      // Notifikasi lokal hanya cadangan jika FCM belum aktif di HP/server ini.
+      // Penghapusan saja tidak perlu notifikasi "berhasil": sudah ada
+      // notifikasi lokal saat data dihapus (sama dengan aturan server).
+      final adaDataBaru = pendingKebutuhan.isNotEmpty ||
+          pendingPenerimaan.isNotEmpty ||
+          pendingPenyaluran.isNotEmpty;
+      if (adaDataBaru && !_serverPushReady(account)) {
+        await NotificationService.instance.showSyncResultNotification(
+          success: true,
+          syncedCount: pushResult.totalSynced,
+          customMessage: '${pushResult.message}$pullNote',
+        );
+      }
       return true;
     }
     if (pushResult != null) {
@@ -260,6 +380,7 @@ class AppState extends ChangeNotifier {
         syncedCount: 0,
         customMessage: pushResult.message,
       );
+      _scheduleSyncRetry();
       return false;
     }
     // Tidak ada yang dikirim: berhasil bila tarik data berhasil (tanpa notifikasi).
@@ -291,6 +412,15 @@ class AppState extends ChangeNotifier {
         return;
       }
     }
+  }
+
+  bool _serverPushReady(PoskoAccount account) {
+    if (PushService.instance.serverPushReady) return true;
+    // Di latar belakang PushService tidak berjalan: pakai status tersimpan.
+    return _background &&
+        SyncMetaRepository.instance.value(PushService.pushReadyKey) ==
+            PushService.pushReadyValue(
+                account.phone, ApiService.instance.baseUrl);
   }
 
   Future<void> _vibrateOnSyncSuccess() async {

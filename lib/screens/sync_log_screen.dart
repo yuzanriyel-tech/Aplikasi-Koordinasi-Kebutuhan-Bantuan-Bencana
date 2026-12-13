@@ -8,46 +8,16 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../utils/format.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
-import '../widgets/status_widgets.dart';
 
 /// Layar Riwayat & Log Sinkronisasi (Modul C — FR-16 s.d. FR-20).
 /// Menampilkan status koneksi secara real-time, ringkasan item Menunggu/Terkirim/Gagal,
-/// tombol Sinkronkan / Coba Ulang, serta log aktivitas sinkronisasi tersimpan di SQLite.
+/// pengaturan alamat server, serta log aktivitas sinkronisasi tersimpan di SQLite.
+/// Tombol kirim manual ada di halaman Antrean (satu pintu).
 class SyncLogScreen extends StatelessWidget {
   const SyncLogScreen({super.key});
-
-  Future<void> _triggerSync(BuildContext context) async {
-    if (!AppState.instance.isOnline) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Perangkat sedang offline. Aktifkan internet atau ketuk banner koneksi untuk sinkronisasi.',
-            ),
-            backgroundColor: AppColors.danger,
-          ),
-        );
-      return;
-    }
-
-    final ok = await AppState.instance.syncNow();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? 'Sinkronisasi selesai dan tercatat di log.'
-                : 'Sinkronisasi belum berhasil. Coba lagi.',
-          ),
-          backgroundColor: ok ? AppColors.accent : AppColors.danger,
-        ),
-      );
-  }
 
   Future<void> _aturServer(BuildContext context) async {
     final ctrl = TextEditingController(text: ApiService.instance.baseUrl);
@@ -69,28 +39,28 @@ class SyncLogScreen extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            // Tema default lebar penuh -> beri ukuran sendiri di dialog.
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
             child: const Text('Simpan & Cek'),
           ),
         ],
       ),
     );
-    ctrl.dispose();
+    // Dibuang setelah animasi tutup dialog selesai (kolom teks masih tampil
+    // sesaat); membuang langsung memicu error '_dependents.isEmpty'.
+    Future.delayed(const Duration(milliseconds: 500), ctrl.dispose);
     if (saved == null || saved.isEmpty || !context.mounted) return;
-    ApiService.instance.setBaseUrl(saved);
+    await ApiService.instance.saveBaseUrl(saved);
+    if (!context.mounted) return;
     final healthy = await ApiService.instance.checkHealth();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            healthy
-                ? 'Terhubung ke server ${ApiService.instance.baseUrl}'
-                : 'Server ${ApiService.instance.baseUrl} belum merespons',
-          ),
-          backgroundColor: healthy ? AppColors.accent : AppColors.danger,
-        ),
-      );
+    AppToast.show(
+      context,
+      healthy
+          ? 'Terhubung ke server ${ApiService.instance.baseUrl}'
+          : 'Server ${ApiService.instance.baseUrl} belum merespons',
+      isError: !healthy,
+    );
   }
 
   @override
@@ -112,7 +82,6 @@ class SyncLogScreen extends StatelessWidget {
           builder: (context, _) {
             final itemRepo = ItemRepository.instance;
             final logs = SyncLogRepository.instance.logs;
-            final syncing = AppState.instance.isSyncing;
             final pending = itemRepo.pendingCount;
             final sent = itemRepo.sentCount;
             final failed = itemRepo.failedCount;
@@ -125,8 +94,8 @@ class SyncLogScreen extends StatelessWidget {
                 28,
               ),
               children: [
-                const ConnectionBanner(),
-                const SizedBox(height: 12),
+                // Banner koneksi tidak dipasang di sini: jumlah data menunggu
+                // sudah tampil di kartu statistik di bawah (tanpa info ganda).
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -211,15 +180,7 @@ class SyncLogScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                PoskoPrimaryButton(
-                  label: syncing
-                      ? 'Menyinkronkan...'
-                      : (failed > 0
-                          ? 'Coba Ulang Sinkronisasi'
-                          : 'Sinkronkan Sekarang'),
-                  onPressed: syncing ? null : () => _triggerSync(context),
-                ),
+                // Tombol kirim manual cukup satu, di halaman Antrean.
                 const SizedBox(height: 22),
                 const Text(
                   'Riwayat aktivitas sinkronisasi',

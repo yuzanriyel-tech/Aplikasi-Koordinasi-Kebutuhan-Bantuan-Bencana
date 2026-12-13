@@ -6,6 +6,7 @@ import '../services/lokasi_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
 
@@ -32,6 +33,11 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
   void initState() {
     super.initState();
     _keteranganController.text = widget.laporan.keterangan;
+    // FR-24: koordinat GPS direkam ulang OTOMATIS saat laporan diperbarui.
+    // Tombol GPS tetap ada untuk mengulang bila posisi belum akurat.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _ambilGps(otomatis: true);
+    });
   }
 
   @override
@@ -40,27 +46,23 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
     super.dispose();
   }
 
-  Future<void> _ambilGps() async {
+  Future<void> _ambilGps({bool otomatis = false}) async {
     setState(() => _mengambilLokasi = true);
     try {
       final position = await _lokasiService.ambilLokasiTerbaru();
       if (!mounted) return;
       setState(() => _lokasiTerbaru = position);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Koordinat GPS direkam ulang')),
-        );
+      if (!otomatis) {
+        AppToast.show(context, 'Koordinat GPS direkam ulang');
+      }
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Menggunakan koordinat posko tersimpan'),
-            backgroundColor: AppColors.danger,
-          ),
-        );
+      // Saat otomatis & GPS mati/izin ditolak: diam saja, pakai koordinat lama.
+      if (!mounted || otomatis) return;
+      AppToast.show(
+        context,
+        'Menggunakan koordinat posko tersimpan',
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _mengambilLokasi = false);
     }

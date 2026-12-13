@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../data/distribution_repository.dart';
 import '../data/penerimaan_repository.dart';
 import '../models/penyaluran.dart';
-import '../routes/app_routes.dart';
 import '../services/notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_photo.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_bottom_nav.dart';
 import '../widgets/posko_dialog.dart';
@@ -58,20 +58,14 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
   }
 
   void _snack(String teks, {bool isError = false}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(teks),
-          backgroundColor: isError ? AppColors.danger : AppColors.accent,
-        ),
-      );
+    AppToast.show(context, teks, isError: isError);
   }
 
-  Future<void> _cekNotifStokKritis(String jenisBarang) async {
-    final targetKey = jenisBarang.trim().toLowerCase();
+  Future<void> _cekNotifStokKritis(String jenisBarang, String satuan) async {
+    final targetKey = DistributionRepository.stockKey(jenisBarang, satuan);
     for (final s in _distRepo.stok) {
-      if (s.nama.trim().toLowerCase() == targetKey && s.kritis) {
+      if (DistributionRepository.stockKey(s.nama, s.satuan) == targetKey &&
+          s.kritis) {
         await NotificationService.instance.showLowStockCriticalNotification(
           itemName: s.nama,
           remaining: s.sisa,
@@ -106,7 +100,7 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
       quantity: hasil.jumlah,
       unit: hasil.satuan,
     );
-    await _cekNotifStokKritis(hasil.jenisBarang);
+    await _cekNotifStokKritis(hasil.jenisBarang, hasil.satuan);
     if (!mounted) return;
     _snack('Penyaluran tercatat');
   }
@@ -122,13 +116,7 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
 
     if (baru == null || !mounted) return;
     _distRepo.update(lama, baru);
-    await NotificationService.instance.showDistributionSavedNotification(
-      recipientName: baru.namaPenerima,
-      itemName: baru.jenisBarang,
-      quantity: baru.jumlah,
-      unit: baru.satuan,
-    );
-    await _cekNotifStokKritis(baru.jenisBarang);
+    await _cekNotifStokKritis(baru.jenisBarang, baru.satuan);
     if (!mounted) return;
     _snack('Penyaluran berhasil diperbarui');
   }
@@ -291,23 +279,8 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: PoskoAppBar(
-        title: 'Riwayat Penyaluran',
-        actions: [
-          IconButton(
-            tooltip: 'Terima Bantuan',
-            icon: const Icon(Icons.move_to_inbox_rounded,
-                color: AppColors.primary, size: 25),
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.receiveAid),
-          ),
-          IconButton(
-            tooltip: 'Rekap Stok Posko',
-            icon: const Icon(Icons.bar_chart_rounded,
-                color: AppColors.ink, size: 26),
-            onPressed: _bukaStok,
-          ),
-        ],
-      ),
+      // Catat bantuan masuk cukup satu pintu: kartu di Beranda.
+      appBar: const PoskoAppBar(title: 'Riwayat Penyaluran'),
       body: ListenableBuilder(
         listenable: Listenable.merge([PenerimaanRepository.instance, _distRepo]),
         builder: (context, _) {
@@ -322,18 +295,21 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
               92,
             ),
             children: [
+              // Pintu ke Rekap Stok. Jumlah penyaluran tidak diulang di sini
+              // karena daftarnya sudah tampil di bawah.
               PoskoBanner(
                 icon: Icons.inventory_2_outlined,
-                title: '${riwayat.length} penyaluran tercatat',
-                subtitle:
-                    'Bantuan untuk $jumlahWarga warga · ketuk untuk lihat Rekap Stok',
+                title: 'Rekap Stok Posko',
+                subtitle: riwayat.isEmpty
+                    ? '${_distRepo.stok.length} jenis barang siap disalurkan · ketuk untuk lihat'
+                    : '$jumlahWarga warga sudah menerima · ketuk untuk lihat stok',
                 onTap: _bukaStok,
               ),
               if (riwayat.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 16),
                   child: PoskoBanner(
-                    icon: Icons.check_circle_outline_rounded,
+                    icon: Icons.info_outline_rounded,
                     title: 'Belum ada penyaluran',
                     subtitle: 'Ketuk tombol + Tambah untuk mencatat penyaluran',
                     tinted: true,

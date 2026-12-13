@@ -6,10 +6,10 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../utils/format.dart';
 import '../widgets/app_photo.dart';
-import '../widgets/need_card.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_osm_map.dart';
 import '../widgets/posko_widgets.dart';
+import '../widgets/status_widgets.dart';
 
 class DetailScreen extends StatefulWidget {
   final Item item;
@@ -21,19 +21,9 @@ class DetailScreen extends StatefulWidget {
 }
 
 class _DetailScreenState extends State<DetailScreen> {
-  String? _catatan;
-
-  Future<void> _bukaFormCatatan() async {
-    final hasil = await Navigator.pushNamed<String>(
-      context,
-      AppRoutes.catatanForm,
-    );
-    if (!mounted || hasil == null) return;
-    setState(() => _catatan = hasil);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Catatan berhasil disimpan')),
-    );
-  }
+  // Keterangan diubah lewat tombol edit pada kartu (form kebutuhan) agar
+  // tersimpan & tersinkron. Fitur "Tulis Catatan" lama dihapus karena
+  // catatannya tidak pernah tersimpan dan menduplikasi kolom Keterangan.
 
   @override
   Widget build(BuildContext context) {
@@ -54,13 +44,64 @@ class _DetailScreenState extends State<DetailScreen> {
             24,
           ),
           children: [
-            NeedCard(
-              item: item,
-              showMeta: true,
-              onEdit: () => Navigator.pushNamed(
-                context,
-                AppRoutes.requirementEdit,
-                arguments: item,
+            // Ringkasan tanpa pengulangan: nama barang sudah di judul halaman,
+            // foto/lokasi/keterangan masing-masing tampil SATU kali di bawah.
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppDimens.cardRadius),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.subtitle,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            UrgencyChip(item.urgency, showPrefix: true),
+                            SyncBadge(item.syncStatus),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Dicatat ${formatDateTime(item.createdAt)}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // Edit penuh hanya selama data belum terkirim (FR-13).
+                  if (item.syncStatus != SyncStatus.sent) ...[
+                  const SizedBox(width: 8),
+                  PoskoActionCircle(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Edit Kebutuhan',
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.requirementEdit,
+                      arguments: item,
+                    ),
+                  ),
+                  ],
+                ],
               ),
             ),
             if (item.hasAnyPhoto) ...[
@@ -81,7 +122,7 @@ class _DetailScreenState extends State<DetailScreen> {
               icon: Icons.location_on_outlined,
               title: 'Koordinat GPS Posko',
               subtitle:
-                  '${item.latitude.toStringAsFixed(4)}, ${item.longitude.toStringAsFixed(4)} · ${formatDateTime(item.createdAt)}',
+                  '${item.latitude.toStringAsFixed(4)}, ${item.longitude.toStringAsFixed(4)}',
               tinted: true,
             ),
             const SizedBox(height: 12),
@@ -122,23 +163,8 @@ class _DetailScreenState extends State<DetailScreen> {
                       height: 1.45,
                     ),
                   ),
-                  if (_catatan != null) ...[
-                    const Divider(height: 24, color: AppColors.border),
-                    Text(
-                      'Catatan: $_catatan',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                  ],
                 ],
               ),
-            ),
-            const SizedBox(height: 18),
-            PoskoPrimaryButton(
-              label: 'Tulis Catatan',
-              onPressed: _bukaFormCatatan,
             ),
           ],
         ),

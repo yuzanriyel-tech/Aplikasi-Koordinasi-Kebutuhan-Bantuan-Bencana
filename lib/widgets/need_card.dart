@@ -173,24 +173,8 @@ class NeedCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                     ],
-                    Row(
-                      children: [
-                        UrgencyChip(item.urgency),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Urgensi ${item.urgency.label.toLowerCase()}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: switch (item.urgency) {
-                              Urgency.tinggi => AppColors.urgencyHighFg,
-                              Urgency.sedang => AppColors.urgencyMidFg,
-                              Urgency.rendah => AppColors.urgencyLowFg,
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
+                    // Satu chip saja (warna + teks), tanpa teks ulang di sebelahnya.
+                    UrgencyChip(item.urgency, showPrefix: true),
                   ],
                 ),
               ),
