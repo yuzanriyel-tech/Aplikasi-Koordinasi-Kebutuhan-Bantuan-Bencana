@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_photo.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_osm_map.dart';
@@ -85,11 +86,7 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
     if (hasil != null && mounted) {
       setState(() => _laporan = hasil);
       widget.onUpdate(hasil);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Laporan diperbarui')),
-        );
+      AppToast.show(context, 'Laporan diperbarui');
     }
   }
 

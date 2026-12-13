@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../services/push_service.dart';
 import '../theme/app_colors.dart';
+import 'app_toast.dart';
 
 /// Menampilkan status izin notifikasi dan Firebase Installation ID (FID)
 /// perangkat. FID disalin ke Firebase console untuk mengirim pesan uji.
@@ -86,11 +87,7 @@ class PushDeviceCard extends StatelessWidget {
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: id));
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Installation ID berhasil disalin'),
-                        ),
-                      );
+                      AppToast.show(context, 'Installation ID berhasil disalin');
                     },
                     icon: const Icon(Icons.copy, size: 16),
                     label: const Text('Salin Installation ID'),

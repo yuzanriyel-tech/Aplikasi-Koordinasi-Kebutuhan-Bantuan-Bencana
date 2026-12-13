@@ -17,6 +17,7 @@ import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/validators.dart';
 import '../widgets/app_photo.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
@@ -77,14 +78,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
   }
 
   void _pesan(String teks) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(teks),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+    AppToast.show(context, teks, isError: true);
   }
 
   Future<void> _ambilFotoKamera() async {
@@ -158,16 +152,11 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
       final diterima = PenerimaanRepository.instance
           .totalReceivedForKebutuhan(existing.clientId);
       if (quantity < diterima) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                'Bantuan $diterima ${existing.unit} sudah diterima. Jumlah tidak boleh kurang dari itu.',
-              ),
-              backgroundColor: AppColors.danger,
-            ),
-          );
+        AppToast.show(
+          context,
+          'Bantuan $diterima ${existing.unit} sudah diterima. Jumlah tidak boleh kurang dari itu.',
+          isError: true,
+        );
         return;
       }
     }
@@ -225,19 +214,14 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
     }
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            _isEdit
-                ? 'Perubahan disimpan'
-                : (online
-                    ? 'Tersimpan lokal & sedang dikirim ke server'
-                    : 'Tersimpan di perangkat · masuk antrean offline'),
-          ),
-        ),
-      );
+    AppToast.show(
+      context,
+      _isEdit
+          ? 'Perubahan disimpan'
+          : (online
+              ? 'Tersimpan lokal & sedang dikirim ke server'
+              : 'Tersimpan di perangkat · masuk antrean offline'),
+    );
     Navigator.pop(context, true);
   }
 
@@ -258,11 +242,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
     );
     if (confirmed != true || !mounted) return;
     _repository.remove(item.id);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Data dihapus')),
-      );
+    AppToast.show(context, 'Data dihapus');
     Navigator.pop(context, true);
   }
 

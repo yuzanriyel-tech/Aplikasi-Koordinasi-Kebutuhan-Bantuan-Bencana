@@ -12,6 +12,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_photo.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
 
@@ -33,7 +34,8 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
   final _jumlahCtrl = TextEditingController();
   final _picker = ImagePicker();
 
-  StokBarang? _barang;
+  String? _jenisBarang;
+  String? _satuan;
   String? _fotoPath;
   String? _fotoUrl;
   bool _simulasiFoto = false;
@@ -45,6 +47,85 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
   bool get _adaFoto =>
       _fotoPath != null || _fotoUrl != null || _simulasiFoto;
 
+  /// Daftar nama jenis barang unik dari stok posko (tanpa duplikat nama
+  /// meskipun satu barang punya beberapa satuan, mis. Air Mineral botol & dus).
+  List<String> get _daftarJenisBarang {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final b in widget.stok) {
+      final nama = b.nama.trim();
+      final key = nama.toLowerCase();
+      if (nama.isNotEmpty && seen.add(key)) {
+        result.add(nama);
+      }
+    }
+    if (_jenisBarang != null &&
+        _jenisBarang!.trim().isNotEmpty &&
+        seen.add(_jenisBarang!.trim().toLowerCase())) {
+      result.insert(0, _jenisBarang!.trim());
+    }
+    return result;
+  }
+
+  /// Daftar satuan yang tersedia di stok untuk `_jenisBarang` yang dipilih.
+  List<String> get _satuanTersediaUntukBarang {
+    if (_jenisBarang == null) return const [];
+    final key = _jenisBarang!.trim().toLowerCase();
+    final seen = <String>{};
+    final result = <String>[];
+    for (final b in widget.stok) {
+      if (b.nama.trim().toLowerCase() == key) {
+        final s = b.satuan.trim();
+        if (s.isNotEmpty && seen.add(s.toLowerCase())) {
+          result.add(s);
+        }
+      }
+    }
+    return result;
+  }
+
+  /// Opsi dropdown Satuan: hanya satuan yang benar-benar ada di stok masuk.
+  /// - Jika Jenis Barang belum dipilih: seluruh satuan unik dari stok posko.
+  /// - Jika Jenis Barang sudah dipilih: khusus satuan milik barang tersebut.
+  List<String> get _opsiSatuan {
+    final seen = <String>{};
+    final list = <String>[];
+    void tambah(String s) {
+      final trimmed = s.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed.toLowerCase())) {
+        list.add(trimmed);
+      }
+    }
+
+    if (_jenisBarang != null) {
+      for (final s in _satuanTersediaUntukBarang) {
+        tambah(s);
+      }
+    } else {
+      for (final b in widget.stok) {
+        tambah(b.satuan);
+      }
+    }
+    if (_satuan != null) {
+      tambah(_satuan!);
+    }
+    return list;
+  }
+
+  /// Stok yang cocok dengan pasangan `(_jenisBarang, _satuan)`.
+  StokBarang? get _stokTerpilih {
+    if (_jenisBarang == null || _satuan == null) return null;
+    final namaKey = _jenisBarang!.trim().toLowerCase();
+    final satuanKey = _satuan!.trim().toLowerCase();
+    for (final b in widget.stok) {
+      if (b.nama.trim().toLowerCase() == namaKey &&
+          b.satuan.trim().toLowerCase() == satuanKey) {
+        return b;
+      }
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -52,10 +133,15 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     if (a != null && widget.stok.isNotEmpty) {
       _namaCtrl.text = a.namaPenerima;
       _jumlahCtrl.text = a.jumlah.toString();
-      _barang = widget.stok.firstWhere(
-        (b) => b.nama.toLowerCase() == a.jenisBarang.toLowerCase(),
-        orElse: () => widget.stok.first,
+      final matched = widget.stok.where(
+        (b) => b.nama.trim().toLowerCase() == a.jenisBarang.trim().toLowerCase(),
       );
+      _jenisBarang =
+          matched.isNotEmpty ? matched.first.nama : a.jenisBarang.trim();
+      final matchedUnit = _opsiSatuan.where(
+        (s) => s.toLowerCase() == a.satuan.trim().toLowerCase(),
+      );
+      _satuan = matchedUnit.isNotEmpty ? matchedUnit.first : a.satuan.trim();
       _fotoPath = a.fotoPath;
       _fotoUrl = a.fotoUrl;
     }
@@ -70,7 +156,9 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
 
   int _tersedia(StokBarang b) {
     final a = widget.awal;
-    if (a != null && a.jenisBarang.toLowerCase() == b.nama.toLowerCase()) {
+    if (a != null &&
+        a.jenisBarang.trim().toLowerCase() == b.nama.trim().toLowerCase() &&
+        a.satuan.trim().toLowerCase() == b.satuan.trim().toLowerCase()) {
       return b.sisa + a.jumlah;
     }
     return b.sisa;
@@ -83,28 +171,34 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     return null;
   }
 
+  String? _validasiSatuan(String? v) {
+    if (v == null || v.trim().isEmpty) return 'Pilih satuan';
+    if (_jenisBarang != null) {
+      final tersedia = _satuanTersediaUntukBarang;
+      final cocok = tersedia.any(
+        (s) => s.toLowerCase() == v.trim().toLowerCase(),
+      );
+      if (tersedia.isNotEmpty && !cocok) {
+        return 'Stok tersedia dalam satuan ${tersedia.join(', ')}';
+      }
+    }
+    return null;
+  }
+
   String? _validasiJumlah(String? v) {
     final angka = int.tryParse((v ?? '').trim());
     if (angka == null || angka <= 0) {
       return 'Jumlah harus berupa angka lebih dari 0';
     }
-    if (_barang != null && angka > _tersedia(_barang!)) {
-      // Saat error, teks bantuan "Sisa stok" tertutup, jadi angkanya
-      // disebut langsung di pesan error.
-      return 'Melebihi sisa stok (sisa ${_tersedia(_barang!)} ${_barang!.satuan})';
+    final stok = _stokTerpilih;
+    if (stok != null && angka > _tersedia(stok)) {
+      return 'Melebihi sisa stok';
     }
     return null;
   }
 
   void _pesan(String teks) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(teks),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+    AppToast.show(context, teks, isError: true);
   }
 
   Future<void> _ambilFoto() async {
@@ -157,13 +251,14 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     final formValid = _formKey.currentState!.validate();
     if (!formValid) {
       final angka = int.tryParse(_jumlahCtrl.text.trim());
-      if (_barang != null && angka != null && angka > _tersedia(_barang!)) {
+      final stok = _stokTerpilih;
+      if (stok != null && angka != null && angka > _tersedia(stok)) {
         // FR-31: notifikasi lokal peringatan kritis jika melebihi sisa stok
         await NotificationService.instance.showCriticalStockAlert(
-          itemName: _barang!.nama,
+          itemName: stok.nama,
           requested: angka,
-          remaining: _tersedia(_barang!),
-          unit: _barang!.satuan,
+          remaining: _tersedia(stok),
+          unit: stok.satuan,
         );
       }
       return;
@@ -174,12 +269,12 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     await Future.delayed(const Duration(milliseconds: 250));
     if (!mounted) return;
 
+    final stok = _stokTerpilih;
     final hasil = Penyaluran(
       namaPenerima: _namaCtrl.text.trim(),
-      jenisBarang: _barang!.nama,
+      jenisBarang: stok?.nama ?? _jenisBarang!,
       jumlah: int.parse(_jumlahCtrl.text.trim()),
-      // Satuan selalu mengikuti stok barang (tidak bisa dipilih bebas).
-      satuan: _barang!.satuan,
+      satuan: stok?.satuan ?? _satuan!,
       tanggal: widget.awal?.tanggal ?? DateTime.now(),
       fotoPath: _fotoPath,
       fotoUrl: _fotoUrl,
@@ -245,6 +340,9 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final jenisItems = _daftarJenisBarang;
+    final satuanItems = _opsiSatuan;
+
     return Scaffold(
       appBar: PoskoAppBar(
         title: _modeEdit ? 'Edit Penyaluran' : 'Catat Penyaluran',
@@ -273,47 +371,50 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
               const SizedBox(height: 16),
               const PoskoFieldLabel('Jenis Barang'),
               const SizedBox(height: 8),
-              DropdownButtonFormField<StokBarang>(
-                initialValue: _barang,
+              DropdownButtonFormField<String>(
+                initialValue: _jenisBarang,
                 isExpanded: true,
                 style: AppTextStyles.input,
                 decoration: poskoInputDecoration(
                   hintText: 'Pilih jenis barang',
                 ),
-                // Di daftar: nama + sisa stok. Setelah dipilih: nama saja.
-                selectedItemBuilder: (context) => widget.stok
-                    .map((b) => Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(b.nama),
-                        ))
-                    .toList(),
-                items: widget.stok
-                    .map((b) => DropdownMenuItem(
-                          value: b,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  b.nama,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              Text(
-                                'sisa ${_tersedia(b)} ${b.satuan}',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ))
+                items: jenisItems
+                    .map((nama) =>
+                        DropdownMenuItem(value: nama, child: Text(nama)))
                     .toList(),
                 onChanged: (v) {
-                  setState(() => _barang = v);
+                  setState(() {
+                    _jenisBarang = v;
+                    if (_satuan != null) {
+                      final cocok = _satuanTersediaUntukBarang.where(
+                        (s) => s.toLowerCase() == _satuan!.trim().toLowerCase(),
+                      );
+                      _satuan = cocok.isNotEmpty ? cocok.first : null;
+                    }
+                  });
                   if (_submitted) _formKey.currentState?.validate();
                 },
                 validator: (v) => v == null ? 'Pilih jenis barang' : null,
+              ),
+              const SizedBox(height: 16),
+              const PoskoFieldLabel('Satuan'),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                key: ValueKey('$_jenisBarang|$_satuan'),
+                initialValue: _satuan,
+                isExpanded: true,
+                style: AppTextStyles.input,
+                decoration: poskoInputDecoration(
+                  hintText: 'Pilih satuan',
+                ),
+                items: satuanItems
+                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .toList(),
+                onChanged: (v) {
+                  setState(() => _satuan = v);
+                  if (_submitted) _formKey.currentState?.validate();
+                },
+                validator: _validasiSatuan,
               ),
               const SizedBox(height: 16),
               const PoskoFieldLabel('Jumlah'),
@@ -323,13 +424,7 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 style: AppTextStyles.input,
-                // Satuan otomatis dari stok barang yang dipilih.
-                decoration: poskoInputDecoration(hintText: 'Contoh: 5').copyWith(
-                  suffixText: _barang?.satuan,
-                  helperText: _barang == null
-                      ? 'Pilih jenis barang dulu'
-                      : 'Sisa stok: ${_tersedia(_barang!)} ${_barang!.satuan}',
-                ),
+                decoration: poskoInputDecoration(hintText: 'Contoh: 5'),
                 validator: _validasiJumlah,
               ),
               const SizedBox(height: 16),

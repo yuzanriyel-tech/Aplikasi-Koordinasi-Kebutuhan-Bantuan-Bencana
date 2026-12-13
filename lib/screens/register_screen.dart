@@ -7,6 +7,7 @@ import '../services/notification_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../utils/validators.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/auth_widgets.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -88,9 +89,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           '${_poskoController.text.trim()} telah terdaftar. Silakan masuk ke aplikasi.',
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Akun berhasil dibuat. Silakan masuk.')),
-    );
+    AppToast.show(context, 'Akun berhasil dibuat. Silakan masuk.');
     Navigator.pushReplacementNamed(context, AppRoutes.login);
   }
 
@@ -103,6 +102,143 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final safeHeight =
         (size.height - pad.top - pad.bottom).clamp(320.0, double.infinity);
 
+    final registerCard = AuthFloatingCard(
+      child: Form(
+        key: _formKey,
+        autovalidateMode: _submitted
+            ? AutovalidateMode.onUserInteraction
+            : AutovalidateMode.disabled,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AuthPillField(
+              controller: _nameController,
+              hintText: 'Nama penanggung jawab',
+              textInputAction: TextInputAction.next,
+              validator: (value) => Validators.minLength(
+                value,
+                3,
+                fieldName: 'Nama penanggung jawab',
+              ),
+            ),
+            const SizedBox(height: 12),
+            AuthPillField(
+              controller: _phoneController,
+              hintText: 'Nomor telepon',
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              validator: (value) => Validators.phone(value) ?? _phoneError,
+              onChanged: (_) {
+                if (_phoneError != null) {
+                  setState(() => _phoneError = null);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            AuthPillField(
+              controller: _poskoController,
+              hintText: 'Nama posko',
+              textInputAction: TextInputAction.next,
+              validator: (value) => Validators.minLength(
+                value,
+                3,
+                fieldName: 'Nama posko',
+              ),
+            ),
+            const SizedBox(height: 12),
+            AuthPillField(
+              controller: _passwordController,
+              hintText: 'Password',
+              isPassword: true,
+              textInputAction: TextInputAction.next,
+              validator: Validators.password,
+            ),
+            const SizedBox(height: 12),
+            AuthPillField(
+              controller: _confirmController,
+              hintText: 'Ulangi password',
+              isPassword: true,
+              textInputAction: TextInputAction.done,
+              validator: (value) => Validators.confirmPassword(
+                value,
+                _passwordController.text,
+              ),
+            ),
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: _pickLocation,
+              borderRadius: BorderRadius.circular(28),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _locationSet
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.location_on_outlined,
+                      color: AppColors.primary,
+                      size: 21,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _locationSet
+                            ? 'Lokasi dipilih · $coords'
+                            : 'Ambil lokasi GPS',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            AuthDarkButton(
+              label: 'Daftar',
+              onPressed: _submit,
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: GestureDetector(
+                onTap: () => Navigator.maybePop(context),
+                child: const Text.rich(
+                  TextSpan(
+                    text: 'Sudah punya akun? ',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      color: Color(0xFF6B7280),
+                    ),
+                    children: [
+                      TextSpan(
+                        text: 'Masuk',
+                        style: TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
     return Scaffold(
       backgroundColor: AppColors.splashBg,
       resizeToAvoidBottomInset: false,
@@ -111,175 +247,72 @@ class _RegisterScreenState extends State<RegisterScreen> {
         children: [
           const AuthBackground(),
           Positioned.fill(
-            child: AuthKeyboardPadding(
-              child: SafeArea(
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          tooltip: 'Kembali',
-                          onPressed: () => Navigator.maybePop(context),
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            color: Colors.white,
-                            size: 26,
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: (safeHeight * 0.16).clamp(88.0, 155.0),
-                      ),
-                      AuthFloatingCard(
-                        child: Form(
-                          key: _formKey,
-                          autovalidateMode: _submitted
-                              ? AutovalidateMode.onUserInteraction
-                              : AutovalidateMode.disabled,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              AuthPillField(
-                                controller: _nameController,
-                                hintText: 'Nama penanggung jawab',
-                                textInputAction: TextInputAction.next,
-                                validator: (value) => Validators.minLength(
-                                  value,
-                                  3,
-                                  fieldName: 'Nama penanggung jawab',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              AuthPillField(
-                                controller: _phoneController,
-                                hintText: 'Nomor telepon',
-                                keyboardType: TextInputType.phone,
-                                textInputAction: TextInputAction.next,
-                                validator: (value) =>
-                                    Validators.phone(value) ?? _phoneError,
-                                onChanged: (_) {
-                                  if (_phoneError != null) {
-                                    setState(() => _phoneError = null);
-                                  }
-                                },
-                              ),
-                              const SizedBox(height: 12),
-                              AuthPillField(
-                                controller: _poskoController,
-                                hintText: 'Nama posko',
-                                textInputAction: TextInputAction.next,
-                                validator: (value) => Validators.minLength(
-                                  value,
-                                  3,
-                                  fieldName: 'Nama posko',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              AuthPillField(
-                                controller: _passwordController,
-                                hintText: 'Password',
-                                isPassword: true,
-                                textInputAction: TextInputAction.next,
-                                validator: Validators.password,
-                              ),
-                              const SizedBox(height: 12),
-                              AuthPillField(
-                                controller: _confirmController,
-                                hintText: 'Ulangi password',
-                                isPassword: true,
-                                textInputAction: TextInputAction.done,
-                                validator: (value) =>
-                                    Validators.confirmPassword(
-                                  value,
-                                  _passwordController.text,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              InkWell(
-                                onTap: _pickLocation,
-                                borderRadius: BorderRadius.circular(28),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 16,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF3F4F6),
-                                    borderRadius: BorderRadius.circular(28),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        _locationSet
-                                            ? Icons.check_circle_outline_rounded
-                                            : Icons.location_on_outlined,
-                                        color: AppColors.primary,
-                                        size: 21,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          _locationSet
-                                              ? 'Lokasi dipilih · $coords'
-                                              : 'Ambil lokasi GPS',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w500,
-                                            color: AppColors.primary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              AuthDarkButton(
-                                label: 'Daftar',
-                                onPressed: _submit,
-                              ),
-                              const SizedBox(height: 16),
-                              Center(
-                                child: GestureDetector(
-                                  onTap: () => Navigator.maybePop(context),
-                                  child: const Text.rich(
-                                    TextSpan(
-                                      text: 'Sudah punya akun? ',
-                                      style: TextStyle(
-                                        fontSize: 14.5,
-                                        color: Color(0xFF6B7280),
-                                      ),
-                                      children: [
-                                        TextSpan(
-                                          text: 'Masuk',
-                                          style: TextStyle(
-                                            color: AppColors.primary,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            child: _RegisterKeyboardViewport(
+              safeHeight: safeHeight,
+              onBack: () => Navigator.maybePop(context),
+              child: registerCard,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Mengangkat kartu Daftar Posko ke atas saat keyboard muncul tanpa mengubah
+/// ukuran gambar latar dan tanpa membangun ulang form di setiap frame animasi.
+class _RegisterKeyboardViewport extends StatelessWidget {
+  const _RegisterKeyboardViewport({
+    required this.safeHeight,
+    required this.onBack,
+    required this.child,
+  });
+
+  final double safeHeight;
+  final VoidCallback onBack;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardOpen = bottomInset > 0;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        bottom: !keyboardOpen,
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.fromLTRB(
+            22,
+            keyboardOpen ? 4 : 8,
+            22,
+            keyboardOpen ? 14 : 20,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  tooltip: 'Kembali',
+                  onPressed: onBack,
+                  icon: const Icon(
+                    Icons.arrow_back,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                ),
+              ),
+              SizedBox(
+                height: keyboardOpen
+                    ? 4
+                    : (safeHeight * 0.16).clamp(88.0, 155.0),
+              ),
+              child,
+            ],
+          ),
+        ),
       ),
     );
   }

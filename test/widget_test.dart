@@ -122,8 +122,9 @@ void main() {
       expect(phoneRect.bottom, lessThanOrEqualTo(keyboardTop));
       expect(passRect.bottom, lessThanOrEqualTo(keyboardTop));
 
-      // Pastikan latar Daftar Posko juga tetap penuh dan tidak mengecil saat keyboard terbuka
+      // Pastikan latar Daftar Posko tetap penuh dan kartu formulir naik ke atas saat keyboard terbuka
       await tester.pumpWidget(const SizedBox.shrink()); // lepas app pertama
+      tester.view.viewInsets = FakeViewPadding.zero;
       await tester.pumpWidget(
         const PoskoSyncApp(
           key: ValueKey('register-kb'),
@@ -131,8 +132,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final regTopBefore =
+          tester.getRect(find.byType(TextFormField).at(0)).top;
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await tester.pumpAndSettle();
       final regBgRect = tester.getRect(find.byType(AuthBackground));
+      final regTopAfter =
+          tester.getRect(find.byType(TextFormField).at(0)).top;
+      final regPhoneRect = tester.getRect(find.byType(TextFormField).at(1));
       expect(regBgRect.size, const Size(390, 844));
+      expect(regTopAfter, lessThan(regTopBefore));
+      expect(regPhoneRect.bottom, lessThanOrEqualTo(keyboardTop));
     });
 
     testWidgets(
@@ -615,6 +626,64 @@ void main() {
       expect(find.text('Rekap Stok Posko'), findsOneWidget);
     });
 
+    test(
+        'rekap stok memisahkan barang sama dengan satuan berbeda (mis. Air Mineral botol vs dus)',
+        () {
+      final recvRepo = PenerimaanRepository.instance;
+      final distRepo = DistributionRepository.instance;
+
+      const namaBarang = 'Air Mineral Uji Multi Satuan';
+      final recvBotol = PenerimaanBantuan(
+        id: 'recv-multi-botol',
+        clientId: 'recv-multi-botol-cid',
+        jenisBarang: namaBarang,
+        jumlahDiterima: 88,
+        satuan: 'botol',
+        receivedAt: DateTime.now(),
+      );
+      final recvDus = PenerimaanBantuan(
+        id: 'recv-multi-dus',
+        clientId: 'recv-multi-dus-cid',
+        jenisBarang: namaBarang,
+        jumlahDiterima: 100,
+        satuan: 'dus',
+        receivedAt: DateTime.now(),
+      );
+      final distBotol = Penyaluran(
+        id: 'dist-multi-botol',
+        clientId: 'dist-multi-botol-cid',
+        namaPenerima: 'Warga Uji',
+        jenisBarang: namaBarang,
+        jumlah: 10,
+        satuan: 'botol',
+        tanggal: DateTime.now(),
+      );
+
+      recvRepo.add(recvBotol);
+      recvRepo.add(recvDus);
+      distRepo.add(distBotol);
+
+      addTearDown(() {
+        distRepo.remove(distBotol);
+        recvRepo.remove(recvBotol.id);
+        recvRepo.remove(recvDus.id);
+      });
+
+      final stokItems = distRepo.stok
+          .where((s) => s.nama == namaBarang)
+          .toList(growable: false);
+      expect(stokItems, hasLength(2));
+
+      final stokBotol = stokItems.firstWhere((s) => s.satuan == 'botol');
+      final stokDus = stokItems.firstWhere((s) => s.satuan == 'dus');
+      expect(stokBotol.awal, 88);
+      expect(stokBotol.tersalur, 10);
+      expect(stokBotol.sisa, 78);
+      expect(stokDus.awal, 100);
+      expect(stokDus.tersalur, 0);
+      expect(stokDus.sisa, 100);
+    });
+
     testWidgets(
         'form distribusi validasi jumlah, foto wajib, dropdown awal kosong, tanpa card peringatan',
         (tester) async {
@@ -626,10 +695,10 @@ void main() {
       );
 
       expect(find.text('Jenis Barang'), findsOneWidget);
-      // Satuan tidak dipilih manual: otomatis mengikuti stok barang.
-      expect(find.text('Satuan'), findsNothing);
+      expect(find.text('Satuan'), findsOneWidget);
       expect(find.text('Pilih jenis barang'), findsOneWidget);
-      expect(find.text('Pilih jenis barang dulu'), findsOneWidget);
+      expect(find.text('Pilih satuan'), findsOneWidget);
+      expect(find.textContaining('Sisa stok:'), findsNothing);
       expect(find.byIcon(Icons.scale_outlined), findsNothing);
       expect(find.byIcon(Icons.inventory_2_outlined), findsNothing);
 
@@ -645,19 +714,31 @@ void main() {
       await tester.tap(find.text('Simpan Penyaluran'));
       await tester.pump();
       expect(find.text('Pilih jenis barang'), findsNWidgets(2));
+      expect(find.text('Pilih satuan'), findsNWidgets(2));
       expect(
           find.text('Jumlah harus berupa angka lebih dari 0'), findsOneWidget);
       expect(
           find.text('Foto bukti serah terima wajib diambil'), findsOneWidget);
       expect(find.text('Melebihi sisa stok'), findsNothing);
 
-      // Pilih Beras dari dropdown lalu isi jumlah melebihi stok
-      final jenisDropdown = find.byType(DropdownButtonFormField<StokBarang>);
+      // Pilih Beras + satuan kg dari dropdown lalu isi jumlah melebihi stok
+      final jenisDropdown = find.byType(DropdownButtonFormField<String>).at(0);
       await tester.ensureVisible(jenisDropdown);
       await tester.pump();
       await tester.tap(jenisDropdown);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Beras').last);
+      await tester.pumpAndSettle();
+
+      final satuanDropdown = find.byType(DropdownButtonFormField<String>).at(1);
+      await tester.ensureVisible(satuanDropdown);
+      await tester.pump();
+      await tester.tap(satuanDropdown);
+      await tester.pumpAndSettle();
+      // Khusus Beras, satuan hanya mengikuti stok Beras (kg), bukan satuan barang lain.
+      expect(find.text('helai'), findsNothing);
+      expect(find.text('dus'), findsNothing);
+      await tester.tap(find.text('kg').last);
       await tester.pumpAndSettle();
 
       final jumlahField = find.ancestor(
@@ -668,8 +749,7 @@ void main() {
       await tester.pump();
       await tester.enterText(jumlahField, '9999');
       await tester.pump();
-      // Pesan error menyebut sisa stok agar posko tahu batasnya.
-      expect(find.textContaining('Melebihi sisa stok (sisa'), findsOneWidget);
+      expect(find.text('Melebihi sisa stok'), findsOneWidget);
       expect(find.text('Jumlah harus berupa angka lebih dari 0'), findsNothing);
       expect(find.text('Peringatan kritis'), findsNothing);
     });

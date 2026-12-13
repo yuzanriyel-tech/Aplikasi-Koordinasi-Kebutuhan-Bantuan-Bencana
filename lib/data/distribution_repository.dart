@@ -76,18 +76,30 @@ class DistributionRepository extends ChangeNotifier {
       .where((p) => p.syncStatus != SyncStatus.sent)
       .toList(growable: false);
 
-  /// Daftar rekap stok posko: `Total Diterima (Modul D) - Total Tersalur (Modul E)`.
+  /// Kunci unik stok: pasangan `(jenisBarang, satuan)` (case-insensitive)
+  /// agar barang yang sama dengan satuan berbeda (mis. Air Mineral botol vs dus)
+  /// tidak digabung menjadi satu.
+  static String stockKey(String jenisBarang, String satuan) {
+    final nama = jenisBarang.trim().toLowerCase();
+    final unit = satuan.trim().isEmpty ? 'unit' : satuan.trim().toLowerCase();
+    return '$nama|$unit';
+  }
+
+  /// Daftar rekap stok posko: `Total Diterima (Modul D) - Total Tersalur (Modul E)`,
+  /// dikelompokkan per pasangan `(jenisBarang, satuan)`.
   List<StokBarang> get stok {
     final receivedItems = PenerimaanRepository.instance.items;
 
     final Map<String, ({String nama, String satuan, int total})> aggregated = {};
     for (final entry in receivedItems) {
-      final key = entry.jenisBarang.trim().toLowerCase();
+      final satuan =
+          entry.satuan.trim().isEmpty ? 'unit' : entry.satuan.trim();
+      final key = stockKey(entry.jenisBarang, satuan);
       final existing = aggregated[key];
       if (existing == null) {
         aggregated[key] = (
           nama: entry.jenisBarang.trim(),
-          satuan: entry.satuan.trim().isEmpty ? 'unit' : entry.satuan.trim(),
+          satuan: satuan,
           total: entry.jumlahDiterima,
         );
       } else {
@@ -101,7 +113,7 @@ class DistributionRepository extends ChangeNotifier {
 
     final Map<String, int> tersalurByKey = {};
     for (final p in _riwayat) {
-      final key = p.jenisBarang.trim().toLowerCase();
+      final key = stockKey(p.jenisBarang, p.satuan);
       tersalurByKey[key] = (tersalurByKey[key] ?? 0) + p.jumlah;
     }
 

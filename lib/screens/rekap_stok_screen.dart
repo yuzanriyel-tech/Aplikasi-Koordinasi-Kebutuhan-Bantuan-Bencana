@@ -91,7 +91,10 @@ class RekapStokScreen extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(b.nama, style: AppTextStyles.cardTitle),
+                child: Text(
+                  '${b.nama} (${b.satuan})',
+                  style: AppTextStyles.cardTitle,
+                ),
               ),
               Container(
                 padding:

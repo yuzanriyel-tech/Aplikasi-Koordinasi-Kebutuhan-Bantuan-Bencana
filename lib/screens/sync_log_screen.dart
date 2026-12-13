@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../utils/format.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
 
@@ -53,18 +54,13 @@ class SyncLogScreen extends StatelessWidget {
     if (!context.mounted) return;
     final healthy = await ApiService.instance.checkHealth();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            healthy
-                ? 'Terhubung ke server ${ApiService.instance.baseUrl}'
-                : 'Server ${ApiService.instance.baseUrl} belum merespons',
-          ),
-          backgroundColor: healthy ? AppColors.accent : AppColors.danger,
-        ),
-      );
+    AppToast.show(
+      context,
+      healthy
+          ? 'Terhubung ke server ${ApiService.instance.baseUrl}'
+          : 'Server ${ApiService.instance.baseUrl} belum merespons',
+      isError: !healthy,
+    );
   }
 
   @override

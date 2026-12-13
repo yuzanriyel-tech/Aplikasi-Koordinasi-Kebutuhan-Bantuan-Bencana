@@ -7,6 +7,7 @@ import '../services/notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../utils/validators.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_osm_map.dart';
@@ -92,9 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Profil posko berhasil diperbarui')),
-    );
+    AppToast.show(context, 'Profil posko berhasil diperbarui');
     Navigator.maybePop(context);
   }
 

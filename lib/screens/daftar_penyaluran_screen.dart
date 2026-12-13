@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_photo.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_bottom_nav.dart';
 import '../widgets/posko_dialog.dart';
@@ -57,20 +58,14 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
   }
 
   void _snack(String teks, {bool isError = false}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(teks),
-          backgroundColor: isError ? AppColors.danger : AppColors.accent,
-        ),
-      );
+    AppToast.show(context, teks, isError: isError);
   }
 
-  Future<void> _cekNotifStokKritis(String jenisBarang) async {
-    final targetKey = jenisBarang.trim().toLowerCase();
+  Future<void> _cekNotifStokKritis(String jenisBarang, String satuan) async {
+    final targetKey = DistributionRepository.stockKey(jenisBarang, satuan);
     for (final s in _distRepo.stok) {
-      if (s.nama.trim().toLowerCase() == targetKey && s.kritis) {
+      if (DistributionRepository.stockKey(s.nama, s.satuan) == targetKey &&
+          s.kritis) {
         await NotificationService.instance.showLowStockCriticalNotification(
           itemName: s.nama,
           remaining: s.sisa,
@@ -105,7 +100,7 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
       quantity: hasil.jumlah,
       unit: hasil.satuan,
     );
-    await _cekNotifStokKritis(hasil.jenisBarang);
+    await _cekNotifStokKritis(hasil.jenisBarang, hasil.satuan);
     if (!mounted) return;
     _snack('Penyaluran tercatat');
   }
@@ -121,13 +116,7 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
 
     if (baru == null || !mounted) return;
     _distRepo.update(lama, baru);
-    await NotificationService.instance.showDistributionSavedNotification(
-      recipientName: baru.namaPenerima,
-      itemName: baru.jenisBarang,
-      quantity: baru.jumlah,
-      unit: baru.satuan,
-    );
-    await _cekNotifStokKritis(baru.jenisBarang);
+    await _cekNotifStokKritis(baru.jenisBarang, baru.satuan);
     if (!mounted) return;
     _snack('Penyaluran berhasil diperbarui');
   }

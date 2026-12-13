@@ -6,6 +6,7 @@ import '../services/lokasi_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
 
@@ -51,28 +52,17 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
       final position = await _lokasiService.ambilLokasiTerbaru();
       if (!mounted) return;
       setState(() => _lokasiTerbaru = position);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              otomatis
-                  ? 'Koordinat GPS terbaru direkam otomatis'
-                  : 'Koordinat GPS direkam ulang',
-            ),
-          ),
-        );
+      if (!otomatis) {
+        AppToast.show(context, 'Koordinat GPS direkam ulang');
+      }
     } catch (_) {
       // Saat otomatis & GPS mati/izin ditolak: diam saja, pakai koordinat lama.
       if (!mounted || otomatis) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Menggunakan koordinat posko tersimpan'),
-            backgroundColor: AppColors.danger,
-          ),
-        );
+      AppToast.show(
+        context,
+        'Menggunakan koordinat posko tersimpan',
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _mengambilLokasi = false);
     }

@@ -881,13 +881,20 @@ function createApp(dbPath, options = {}) {
       .all(req.user.phone);
 
     const byKey = new Map();
+    const makeStockKey = (jenisBarang, satuan) => {
+      const nama = String(jenisBarang || '').trim().toLowerCase();
+      const unit = String(satuan || '').trim().toLowerCase() || 'unit';
+      return `${nama}|${unit}`;
+    };
+
     for (const r of received) {
-      const key = r.jenis_barang.trim().toLowerCase();
+      const satuan = String(r.satuan || '').trim() || 'unit';
+      const key = makeStockKey(r.jenis_barang, satuan);
       const existing = byKey.get(key);
       if (!existing) {
         byKey.set(key, {
           nama: r.jenis_barang.trim(),
-          satuan: r.satuan || 'unit',
+          satuan,
           total_diterima: Number(r.jumlah_diterima) || 0,
           total_tersalur: 0,
         });
@@ -897,7 +904,7 @@ function createApp(dbPath, options = {}) {
     }
 
     for (const d of distributed) {
-      const key = d.jenis_barang.trim().toLowerCase();
+      const key = makeStockKey(d.jenis_barang, d.satuan);
       const existing = byKey.get(key);
       if (existing) {
         existing.total_tersalur += Number(d.jumlah) || 0;

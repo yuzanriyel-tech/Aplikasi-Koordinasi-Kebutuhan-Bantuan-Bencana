@@ -5,6 +5,7 @@ import '../models/laporan_bantuan.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_bottom_nav.dart';
 import '../widgets/posko_widgets.dart';
@@ -58,11 +59,7 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
     if (hasil != null && mounted) {
       widget.onUpdate(hasil);
       setState(() {});
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Laporan diperbarui')),
-        );
+      AppToast.show(context, 'Laporan diperbarui');
     }
   }
 
@@ -80,11 +77,7 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
     if (!mounted) return;
     setState(() {});
     if (dihapus == true) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Laporan berhasil dihapus')),
-        );
+      AppToast.show(context, 'Laporan berhasil dihapus');
     }
   }
 

@@ -11,6 +11,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_dimens.dart';
 import '../theme/app_text_styles.dart';
 import '../utils/format.dart';
+import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
@@ -35,15 +36,10 @@ class PenerimaanBantuanScreen extends StatelessWidget {
       ),
     );
     if (hasil == null || !context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Penerimaan ${hasil.jenisBarang} (${hasil.jumlahDiterima} ${hasil.satuan}) dicatat · stok posko bertambah',
-          ),
-        ),
-      );
+    AppToast.show(
+      context,
+      'Penerimaan ${hasil.jenisBarang} (${hasil.jumlahDiterima} ${hasil.satuan}) dicatat · stok posko bertambah',
+    );
   }
 
   Future<void> _konfirmasiHapus(
@@ -52,10 +48,10 @@ class PenerimaanBantuanScreen extends StatelessWidget {
   ) async {
     // Cegah stok tidak masuk akal (NFR-06): penerimaan tidak boleh dihapus
     // jika barangnya sudah disalurkan lebih dari sisa penerimaan lain.
-    final key = p.jenisBarang.trim().toLowerCase();
+    final key = DistributionRepository.stockKey(p.jenisBarang, p.satuan);
     StokBarang? stok;
     for (final b in DistributionRepository.instance.stok) {
-      if (b.nama.trim().toLowerCase() == key) stok = b;
+      if (DistributionRepository.stockKey(b.nama, b.satuan) == key) stok = b;
     }
     if (stok != null && stok.awal - p.jumlahDiterima < stok.tersalur) {
       await showPoskoDialog(
@@ -80,11 +76,7 @@ class PenerimaanBantuanScreen extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
     PenerimaanRepository.instance.remove(p.id);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Catatan penerimaan dihapus')),
-      );
+    AppToast.show(context, 'Catatan penerimaan dihapus');
   }
 
   @override
