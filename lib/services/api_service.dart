@@ -70,19 +70,23 @@ class ApiPullResult {
 
 /// Klien REST API mandiri PoskoSync (HTTP/HTTPS ke server Node.js + SQLite).
 ///
-/// Default URL memakai `--dart-define=API_BASE_URL=...` atau `http://127.0.0.1:3000`
-/// (langsung bekerja dengan `adb reverse tcp:3000 tcp:3000` pada HP Android USB),
-/// dan juga dapat diubah langsung di layar Log Sinkronisasi.
+/// Default URL memakai `--dart-define=API_BASE_URL=...` atau server produksi Railway
+/// (`https://aplikasi-koordinasi-kebutuhan-bantuan-bencana-production.up.railway.app`),
+/// dan juga dapat diubah langsung di layar Log Sinkronisasi (mis. `http://127.0.0.1:3000`
+/// untuk pengujian lokal dengan `adb reverse tcp:3000 tcp:3000`).
 class ApiService extends ChangeNotifier {
   ApiService._();
   static final ApiService instance = ApiService._();
 
+  static const String _defaultBaseUrl =
+      'https://aplikasi-koordinasi-kebutuhan-bantuan-bencana-production.up.railway.app';
+
   static const String _envBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:3000',
+    defaultValue: _defaultBaseUrl,
   );
 
-  static const Duration _timeout = Duration(seconds: 6);
+  static const Duration _timeout = Duration(seconds: 12);
   static const Duration _uploadTimeout = Duration(seconds: 30);
 
   /// Batas ukuran foto di server (PRD: maks 1 MB).
@@ -98,7 +102,7 @@ class ApiService extends ChangeNotifier {
 
   static String _normalizeUrl(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.isEmpty) return 'http://127.0.0.1:3000';
+    if (trimmed.isEmpty) return _defaultBaseUrl;
     return trimmed.endsWith('/')
         ? trimmed.substring(0, trimmed.length - 1)
         : trimmed;
