@@ -9,7 +9,6 @@ if (!process.env.TOKEN_SECRET) {
   );
 }
 
-// Masa berlaku token login (hari). Aplikasi meminta token baru tiap dibuka.
 const TOKEN_TTL_SECONDS =
   Number(process.env.TOKEN_TTL_DAYS || 30) * 24 * 60 * 60;
 
@@ -73,7 +72,6 @@ function verifyToken(token) {
   } catch {
     return null;
   }
-  // Token kedaluwarsa ditolak (token lama tanpa `exp` tetap diterima).
   if (payload.exp && Math.floor(Date.now() / 1000) > payload.exp) {
     return null;
   }

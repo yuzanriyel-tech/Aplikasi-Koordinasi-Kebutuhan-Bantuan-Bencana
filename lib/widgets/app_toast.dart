@@ -4,20 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Pesan singkat berbentuk kapsul ramping (*floating pill*) yang mengambang
-/// rapi di bagian bawah-tengah layar:
-/// - Tidak pernah bentrok dengan pop-up notifikasi sistem HP di atas layar.
-/// - Memberi jarak aman di atas Bottom Navigation Bar (`+84 px`).
-/// - Otomatis naik di atas keyboard saat keyboard HP sedang terbuka.
 class AppToast {
   AppToast._();
 
   static OverlayEntry? _activeEntry;
 
-  /// Menampilkan kapsul mengambang di bagian bawah-tengah layar.
-  ///
-  /// - [isError] `false` → hijau ([AppColors.accent]) dengan ikon centang.
-  /// - [isError] `true` → merah ([AppColors.danger]) dengan ikon peringatan.
   static void show(
     BuildContext context,
     String message, {
@@ -50,7 +41,6 @@ class AppToast {
     overlay.insert(entry);
   }
 
-  /// Menutup toast aktif (jika ada) sebelum menampilkan toast baru.
   static void dismiss() {
     final current = _activeEntry;
     _activeEntry = null;

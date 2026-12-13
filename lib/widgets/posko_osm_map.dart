@@ -6,8 +6,6 @@ import '../state/app_state.dart';
 import '../theme/app_colors.dart';
 import 'map_image.dart';
 
-/// Peta OpenStreetMap dengan dukungan mode offline (fallback vektor),
-/// pin oranye + lingkaran radius, interaksi ketuk/geser, dan kontrol zoom in/out.
 class PoskoOsmMap extends StatefulWidget {
   const PoskoOsmMap({
     super.key,
@@ -96,7 +94,6 @@ class _PoskoOsmMapState extends State<PoskoOsmMap> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              // Latar fallback vektor tetap ada di belakang saat offline atau saat tile sedang dimuat.
               const MapImage(),
               FlutterMap(
                 mapController: _controller,
@@ -163,7 +160,6 @@ class _PoskoOsmMapState extends State<PoskoOsmMap> {
                 ],
               ),
 
-              // Badge status mode peta (kiri bawah)
               Positioned(
                 left: 10,
                 bottom: 10,
@@ -209,7 +205,6 @@ class _PoskoOsmMapState extends State<PoskoOsmMap> {
                 ),
               ),
 
-              // Overlay kanan atas (mis. tombol Lokasi saya)
               if (widget.topRightOverlay != null)
                 Positioned(
                   right: 10,
@@ -217,7 +212,6 @@ class _PoskoOsmMapState extends State<PoskoOsmMap> {
                   child: widget.topRightOverlay!,
                 ),
 
-              // Kontrol Zoom In / Zoom Out (kanan bawah)
               if (widget.showZoomControls)
                 Positioned(
                   right: 10,

@@ -42,7 +42,6 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
 
   Item? get _item => ItemRepository.instance.byId(_laporan.id);
 
-  /// Status penerimaan bantuan untuk laporan ini (alur Laporan -> Penerimaan).
   String _statusBantuan() {
     final diterima = PenerimaanRepository.instance
         .totalReceivedForKebutuhan(_laporan.clientId);
@@ -54,8 +53,6 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
   }
 
   Future<void> _hapusLaporan() async {
-    // Jelaskan akibatnya bila bantuan untuk laporan ini sudah diterima:
-    // catatan penerimaan & stok posko TIDAK ikut terhapus.
     final diterima = PenerimaanRepository.instance
         .totalReceivedForKebutuhan(_laporan.clientId);
     final yakin = await showPoskoDialog(
@@ -106,7 +103,6 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
       appBar: PoskoAppBar(
         title: 'Detail Laporan',
         showBack: true,
-        // Edit cukup lewat tombol "Edit Laporan" di bawah (tanpa ikon ganda).
       ),
       body: SafeArea(
         child: ListView(
@@ -126,7 +122,6 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
               ),
               child: Row(
                 children: [
-                  // Foto kondisi lapangan dari data kebutuhan (jika ada).
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: AppPhoto(
@@ -249,7 +244,6 @@ class _DetailLaporanScreenState extends State<DetailLaporanScreen> {
                   ),
                   _InfoRow(label: 'Dibuat Oleh', value: _laporan.dibuatOleh),
                   _InfoRow(label: 'Status Bantuan', value: _statusBantuan()),
-                  // Hanya tampil jika laporan pernah diubah (bukan tanggal yang sama).
                   if (_tanggal(_laporan.terakhirDiperbarui) !=
                       _tanggal(_laporan.tanggalDibuat))
                     _InfoRow(

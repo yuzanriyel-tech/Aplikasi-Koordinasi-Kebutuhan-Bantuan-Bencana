@@ -11,8 +11,6 @@ import '../services/notification_service.dart';
 import 'detail_laporan_screen.dart';
 import 'riwayat_laporan_screen.dart';
 
-/// Halaman Riwayat Laporan (Modul D — FR-21 s.d. FR-26) yang tersambung langsung
-/// ke satu sumber data SQLite ([ItemRepository] berstatus `sent` & [PenerimaanRepository]).
 class RiwayatLaporanPage extends StatelessWidget {
   const RiwayatLaporanPage({super.key});
 
@@ -26,9 +24,6 @@ class RiwayatLaporanPage extends StatelessWidget {
         longitude: laporan.longitude ?? existing.longitude,
         updatedAt: laporan.terakhirDiperbarui,
       ),
-      // Status kembali `pending` agar perubahan ikut terkirim ke server
-      // (FR-21: data lokal & server harus sama). Saat online, sinkronisasi
-      // otomatis berjalan dalam hitungan detik dan laporan kembali "Terkirim".
     );
     unawaited(
       NotificationService.instance.showReportOrReceiveNotification(
@@ -52,10 +47,6 @@ class RiwayatLaporanPage extends StatelessWidget {
     );
   }
 
-  /// Satu pintu membuka detail data kebutuhan dari halaman mana pun:
-  /// - belum terkirim (antrean) -> Detail Kebutuhan (bisa diedit penuh, FR-13)
-  /// - sudah terkirim -> Detail Laporan (ubah keterangan/hapus, FR-21..24)
-  /// sehingga tidak ada dua halaman detail & dua tombol edit untuk data sama.
   static Future<void> bukaDetail(BuildContext context, Item item) async {
     if (item.syncStatus != SyncStatus.sent) {
       await Navigator.pushNamed(context, AppRoutes.detail, arguments: item);

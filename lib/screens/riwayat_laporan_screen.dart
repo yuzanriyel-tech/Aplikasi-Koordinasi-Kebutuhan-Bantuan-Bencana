@@ -109,7 +109,6 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
             PoskoBanner(
               icon: Icons.receipt_long_outlined,
               title: '${widget.laporan.length} laporan terkirim',
-              // Ringkasan status bantuan (bukan mengulang kata "terkirim").
               subtitle: widget.laporan.isEmpty
                   ? 'Kebutuhan yang sudah terkirim muncul di sini'
                   : '$menunggu menunggu bantuan · $sudahDiterima sudah diterima',
@@ -279,7 +278,6 @@ class _RiwayatLaporanScreenState extends State<RiwayatLaporanScreen> {
         (item.quantityInt <= 0 || diterima >= item.quantityInt);
   }
 
-  /// Status bantuan untuk laporan ini, agar alur Laporan -> Penerimaan jelas.
   String _statusPenerimaan(LaporanBantuan item) {
     final diterima = PenerimaanRepository.instance
         .totalReceivedForKebutuhan(item.clientId);

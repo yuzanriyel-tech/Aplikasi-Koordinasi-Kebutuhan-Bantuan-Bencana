@@ -129,8 +129,6 @@ class ConnectionBanner extends StatelessWidget {
           title: title,
           subtitle: subtitle,
           tinted: isOffline,
-          // Hanya informasi: status online/offline dideteksi otomatis (FR-16)
-          // dan tidak bisa diubah manual. Uji offline = mode pesawat.
         );
       },
     );

@@ -1,4 +1,3 @@
-/// Titik lokasi posko 
 class PoskoLocation {
   final double latitude;
   final double longitude;

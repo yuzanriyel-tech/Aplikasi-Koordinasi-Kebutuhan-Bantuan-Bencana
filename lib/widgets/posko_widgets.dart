@@ -258,7 +258,6 @@ class PoskoOutlinedButton extends StatelessWidget {
   }
 }
 
-/// Banner bergaya prototipe (.bn / .bn.t)
 class PoskoBanner extends StatelessWidget {
   const PoskoBanner({
     super.key,
@@ -326,7 +325,6 @@ class PoskoBanner extends StatelessWidget {
   }
 }
 
-/// Tombol aksi bulat (.ab pada prototipe)
 class PoskoActionCircle extends StatelessWidget {
   const PoskoActionCircle({
     super.key,
@@ -378,7 +376,6 @@ class ConnectionStatus extends StatelessWidget {
       animation: AppState.instance,
       builder: (context, _) {
         final style = connectionStyle(AppState.instance.mode);
-        // Label status saja (tanpa aksi): status dideteksi otomatis (FR-16).
         return Semantics(
           label: 'Status koneksi',
           child: Container(

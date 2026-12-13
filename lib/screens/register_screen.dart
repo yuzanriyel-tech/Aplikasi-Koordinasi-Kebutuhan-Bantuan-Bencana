@@ -77,7 +77,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
     if (!mounted) return;
     if (!registered) {
-      // Nomor sudah terdaftar di server (mis. dari HP lain): arahkan ke Masuk.
       setState(() => _phoneError =
           'Nomor sudah terdaftar. Silakan Masuk dengan akun ini.');
       _formKey.currentState?.validate();
@@ -259,8 +258,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 }
 
-/// Mengangkat kartu Daftar Posko ke atas saat keyboard muncul tanpa mengubah
-/// ukuran gambar latar dan tanpa membangun ulang form di setiap frame animasi.
 class _RegisterKeyboardViewport extends StatelessWidget {
   const _RegisterKeyboardViewport({
     required this.safeHeight,

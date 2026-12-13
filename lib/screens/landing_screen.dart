@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../data/auth_repository.dart';
 import '../routes/app_routes.dart';
 
-/// Halaman pembuka (Splash): latar gambar oranye abstrak, logo transparan tanpa kotak putih, judul & tagline.
 class LandingScreen extends StatefulWidget {
   const LandingScreen({super.key});
 
@@ -48,7 +47,6 @@ class _LandingScreenState extends State<LandingScreen> {
 
   void _goLogin() {
     if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
-      // Sesi tersimpan -> langsung ke Beranda tanpa login ulang.
       final loggedIn = AuthRepository.instance.currentAccount != null;
       Navigator.pushReplacementNamed(
         context,

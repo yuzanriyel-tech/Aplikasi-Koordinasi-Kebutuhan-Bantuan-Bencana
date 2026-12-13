@@ -1,4 +1,3 @@
-/// Catatan log aktivitas sinkronisasi otomatis / manual (Modul C — FR-18).
 class SyncLog {
   final String id;
   final DateTime syncedAt;

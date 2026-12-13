@@ -55,7 +55,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
     var success = auth.login(phone, password);
 
-    // Akun belum ada di HP ini (mis. didaftarkan di HP lain): coba ke server.
     if (!success && !registeredHere && online) {
       setState(() => _checkingServer = true);
       success = await auth.loginOnline(phone, password);
@@ -64,8 +63,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     if (success) {
-      // Satu HP = data satu akun (NFR-11). Jika akun lain sebelumnya memakai
-      // HP ini, data lokalnya dibersihkan (dengan peringatan bila belum terkirim).
       final cleanPhone = auth.currentPhone ?? phone.trim();
       final lanjut = await LocalDataOwner.prepareFor(context, cleanPhone);
       if (!mounted) return;
@@ -73,7 +70,6 @@ class _LoginScreenState extends State<LoginScreen> {
         auth.logout();
         return;
       }
-      // Tarik data akun ini dari server (penting untuk login di HP kedua).
       if (AppState.instance.isOnline) unawaited(AppState.instance.syncNow());
       Navigator.pushReplacementNamed(context, AppRoutes.home);
       return;

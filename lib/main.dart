@@ -22,7 +22,6 @@ import 'theme/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase hanya dipakai untuk push notification (FCM); data tetap di server mandiri.
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
@@ -40,14 +39,13 @@ Future<void> main() async {
     SyncLogRepository.instance.init(),
     SyncMetaRepository.instance.init(),
   ]);
-  ApiService.instance.restoreSavedBaseUrl(); // alamat server dari Log Sinkronisasi
-  // Sinkron tetap jalan walau aplikasi ditutup (Android WorkManager).
+  ApiService.instance.restoreSavedBaseUrl();
   await BackgroundSync.initialize();
   runApp(const PoskoSyncApp());
   unawaited(NotificationService.instance.init());
-  unawaited(PushService.instance.init()); // push notification FCM
+  unawaited(PushService.instance.init());
   unawaited(
-      AppState.instance.startMonitoring()); // pantau jaringan sungguhan (FR-16)
+      AppState.instance.startMonitoring());
 }
 
 class PoskoSyncApp extends StatelessWidget {

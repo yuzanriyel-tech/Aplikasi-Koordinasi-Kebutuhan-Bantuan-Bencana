@@ -8,8 +8,6 @@ import '../models/penerimaan.dart';
 import 'posko_database.dart';
 import 'sync_meta_repository.dart';
 
-/// Repositori catatan penerimaan bantuan masuk posko (Modul D — FR-25).
-/// Data dari repositori ini menjadi sumber utama penambahan stok posko di Modul E.
 class PenerimaanRepository extends ChangeNotifier {
   PenerimaanRepository._();
   static final PenerimaanRepository instance = PenerimaanRepository._();
@@ -59,8 +57,6 @@ class PenerimaanRepository extends ChangeNotifier {
     final db = await PoskoDatabase.instance.database;
     if (db == null) return;
 
-    // Data contoh (seed) hanya untuk test & tampilan awal versi lama.
-    // Di HP sungguhan dihapus agar tidak ada data palsu berstatus Terkirim.
     await db.delete(
       'penerimaan_bantuan',
       where: 'client_id LIKE ?',
@@ -68,15 +64,13 @@ class PenerimaanRepository extends ChangeNotifier {
     );
     final rows =
         await db.query('penerimaan_bantuan', orderBy: 'received_at DESC');
-    _items.clear(); // database kosong = belum ada data, tanpa data contoh
+    _items.clear();
     if (rows.isNotEmpty) {
       _items.addAll(rows.map(PenerimaanBantuan.fromMap));
     }
     notifyListeners();
   }
 
-  /// Menghapus seluruh data penerimaan di HP (dipakai saat akun lain masuk
-  /// di HP ini, agar data antar-akun tidak tercampur — NFR-11).
   Future<void> clearLocal() async {
     _items.clear();
     notifyListeners();
@@ -91,7 +85,6 @@ class PenerimaanRepository extends ChangeNotifier {
       .where((e) => e.syncStatus != SyncStatus.sent)
       .toList(growable: false);
 
-  /// Total jumlah yang sudah diterima untuk satu laporan kebutuhan tertentu.
   int totalReceivedForKebutuhan(String kebutuhanClientId) {
     var total = 0;
     for (final p in _items) {
@@ -121,7 +114,6 @@ class PenerimaanRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menandai data yang baru saja terkirim sebagai `sent` (lewati yang diubah saat pengiriman).
   int markSynced(Iterable<PenerimaanBantuan> pushed) {
     var synced = 0;
     for (final sent in pushed) {
@@ -140,7 +132,6 @@ class PenerimaanRepository extends ChangeNotifier {
     return synced;
   }
 
-  /// Menggabungkan perubahan dari `GET /api/sync` (last-write-wins berdasar `updated_at`).
   int mergeRemote(List<Map<String, dynamic>> rows) {
     var changed = 0;
     for (final row in rows) {
@@ -176,7 +167,6 @@ class PenerimaanRepository extends ChangeNotifier {
         unawaited(_upsert(merged));
         changed++;
       } catch (_) {
-        // Baris server tidak valid: lewati.
       }
     }
     if (changed > 0) {

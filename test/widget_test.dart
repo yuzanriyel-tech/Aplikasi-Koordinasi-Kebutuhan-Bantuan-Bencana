@@ -70,7 +70,6 @@ void main() {
       await tester
           .pumpWidget(const PoskoSyncApp(initialRoute: AppRoutes.login));
 
-      // Mengetik ke salah satu field tidak boleh memicu pesan merah di field lain sebelum klik Masuk
       await tester.enterText(find.byType(TextFormField).at(0), '081234567890');
       await tester.pump();
       expect(find.text('Password wajib diisi'), findsNothing);
@@ -122,8 +121,7 @@ void main() {
       expect(phoneRect.bottom, lessThanOrEqualTo(keyboardTop));
       expect(passRect.bottom, lessThanOrEqualTo(keyboardTop));
 
-      // Pastikan latar Daftar Posko tetap penuh dan kartu formulir naik ke atas saat keyboard terbuka
-      await tester.pumpWidget(const SizedBox.shrink()); // lepas app pertama
+      await tester.pumpWidget(const SizedBox.shrink());
       tester.view.viewInsets = FakeViewPadding.zero;
       await tester.pumpWidget(
         const PoskoSyncApp(
@@ -197,7 +195,6 @@ void main() {
       expect(find.text('Daftar kebutuhan'), findsOneWidget);
       expect(find.text('Beras'), findsOneWidget);
       expect(find.text('Offline'), findsOneWidget);
-      // Urgensi tampil sebagai satu chip "Urgensi tinggi" (tanpa teks ganda).
       expect(find.text('Tinggi'), findsNothing);
       expect(find.text('Urgensi tinggi'), findsWidgets);
     });
@@ -245,7 +242,6 @@ void main() {
   group('Alur PRD v2.0: Sinkronisasi, Terima Bantuan, Stok & Distribusi', () {
     testWidgets('Keluar Akun di halaman Profil kembali ke halaman Masuk',
         (tester) async {
-      // Satu pintu: tombol Keluar hanya ada di Profil (tidak lagi di Beranda).
       await tester.pumpWidget(const PoskoSyncApp(initialRoute: AppRoutes.home));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Keluar'), findsNothing);
@@ -290,7 +286,6 @@ void main() {
         isFalse,
       );
 
-      // Sinkronisasi memindahkan ke Riwayat Laporan, tetapi belum menambah stok
       itemRepo.markAllSynced();
       expect(
         itemRepo.sentItems.any((e) => e.id == newItem.id),
@@ -301,7 +296,6 @@ void main() {
         isFalse,
       );
 
-      // Terima bantuan (FR-25) menambah Rekap Stok Posko (FR-27)
       final penerimaan = PenerimaanBantuan(
         id: 'test-prd-recv',
         kebutuhanClientId: newItem.clientId,
@@ -317,7 +311,6 @@ void main() {
       expect(stokSetelahTerima.awal, 10);
       expect(stokSetelahTerima.sisa, 10);
 
-      // Penyaluran (FR-28) mengurangi sisa stok
       final penyaluran = Penyaluran(
         id: 'test-prd-dist',
         namaPenerima: 'Budi Santoso',
@@ -334,7 +327,6 @@ void main() {
       expect(stokSetelahSalur.tersalur, 4);
       expect(stokSetelahSalur.sisa, 6);
 
-      // Bersihkan data uji
       distRepo.remove(penyaluran);
       recvRepo.remove(penerimaan.id);
       itemRepo.remove(newItem.id);
@@ -493,7 +485,6 @@ void main() {
       itemRepo.markAllSynced();
       AppState.instance.setOnline(true);
 
-      // Hapus lokal → tombstone harus ikut terkirim di POST /api/sync.
       final doomed = Item(
         id: 'doomed-1',
         clientId: 'need-doomed-1',
@@ -527,8 +518,6 @@ void main() {
         isFalse,
       );
 
-      // Data server masuk ke repositori lokal dengan URL foto server,
-      // tanpa memakai path foto milik HP lain.
       final pulled = itemRepo.items
           .where((e) => e.clientId == 'need-remote-1')
           .toList();
@@ -538,7 +527,6 @@ void main() {
       expect(pulled.first.photoPath, isNull);
       expect(pullSince, isNotEmpty);
 
-      // Soft delete dari server menghapus data lokal.
       itemRepo.mergeRemote([
         {
           'client_id': 'need-remote-1',
@@ -612,8 +600,6 @@ void main() {
       );
       expect(find.text('Riwayat bantuan diterima'), findsOneWidget);
 
-      // Lepas aplikasi pertama sepenuhnya: navigatorKey bersifat global
-      // (dipakai FCM), jadi tanpa ini tumpukan halaman lama ikut terbawa.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
         const PoskoSyncApp(
@@ -702,13 +688,11 @@ void main() {
       expect(find.byIcon(Icons.scale_outlined), findsNothing);
       expect(find.byIcon(Icons.inventory_2_outlined), findsNothing);
 
-      // Mengetik nama penerima tidak boleh langsung memicu validasi merah di field lain
       await tester.enterText(find.byType(TextFormField).at(0), 'Siti Aminah');
       await tester.pump();
       expect(find.text('Jumlah harus berupa angka lebih dari 0'), findsNothing);
       expect(find.text('Foto bukti serah terima wajib diambil'), findsNothing);
 
-      // Klik Simpan saat kosong -> semua pesan validasi muncul
       await tester.ensureVisible(find.text('Simpan Penyaluran'));
       await tester.pump();
       await tester.tap(find.text('Simpan Penyaluran'));
@@ -721,7 +705,6 @@ void main() {
           find.text('Foto bukti serah terima wajib diambil'), findsOneWidget);
       expect(find.text('Melebihi sisa stok'), findsNothing);
 
-      // Pilih Beras + satuan kg dari dropdown lalu isi jumlah melebihi stok
       final jenisDropdown = find.byType(DropdownButtonFormField<String>).at(0);
       await tester.ensureVisible(jenisDropdown);
       await tester.pump();
@@ -735,7 +718,6 @@ void main() {
       await tester.pump();
       await tester.tap(satuanDropdown);
       await tester.pumpAndSettle();
-      // Khusus Beras, satuan hanya mengikuti stok Beras (kg), bukan satuan barang lain.
       expect(find.text('helai'), findsNothing);
       expect(find.text('dus'), findsNothing);
       await tester.tap(find.text('kg').last);

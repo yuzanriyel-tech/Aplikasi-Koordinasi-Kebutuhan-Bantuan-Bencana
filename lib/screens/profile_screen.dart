@@ -14,9 +14,6 @@ import '../widgets/posko_osm_map.dart';
 import '../widgets/posko_widgets.dart';
 import '../widgets/push_device_card.dart';
 
-/// Layar Profil Posko (Modul Dasar — FR-03, FR-04, FR-05).
-/// Memungkinkan pengguna melihat dan memperbarui data penanggung jawab,
-/// nama posko, nomor kontak, dan titik lokasi GPS di peta OpenStreetMap.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -179,7 +176,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              // Koordinat cukup ditampilkan di bawah peta.
                               'Peran: Posko Bencana',
                               style: const TextStyle(
                                 fontSize: 13,

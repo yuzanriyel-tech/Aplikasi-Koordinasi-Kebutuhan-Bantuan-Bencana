@@ -12,10 +12,6 @@ import '../widgets/app_toast.dart';
 import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
 
-/// Layar Riwayat & Log Sinkronisasi (Modul C — FR-16 s.d. FR-20).
-/// Menampilkan status koneksi secara real-time, ringkasan item Menunggu/Terkirim/Gagal,
-/// pengaturan alamat server, serta log aktivitas sinkronisasi tersimpan di SQLite.
-/// Tombol kirim manual ada di halaman Antrean (satu pintu).
 class SyncLogScreen extends StatelessWidget {
   const SyncLogScreen({super.key});
 
@@ -39,15 +35,12 @@ class SyncLogScreen extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            // Tema default lebar penuh -> beri ukuran sendiri di dialog.
             style: FilledButton.styleFrom(minimumSize: const Size(96, 44)),
             child: const Text('Simpan & Cek'),
           ),
         ],
       ),
     );
-    // Dibuang setelah animasi tutup dialog selesai (kolom teks masih tampil
-    // sesaat); membuang langsung memicu error '_dependents.isEmpty'.
     Future.delayed(const Duration(milliseconds: 500), ctrl.dispose);
     if (saved == null || saved.isEmpty || !context.mounted) return;
     await ApiService.instance.saveBaseUrl(saved);
@@ -94,8 +87,6 @@ class SyncLogScreen extends StatelessWidget {
                 28,
               ),
               children: [
-                // Banner koneksi tidak dipasang di sini: jumlah data menunggu
-                // sudah tampil di kartu statistik di bawah (tanpa info ganda).
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -180,7 +171,6 @@ class SyncLogScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                // Tombol kirim manual cukup satu, di halaman Antrean.
                 const SizedBox(height: 22),
                 const Text(
                   'Riwayat aktivitas sinkronisasi',

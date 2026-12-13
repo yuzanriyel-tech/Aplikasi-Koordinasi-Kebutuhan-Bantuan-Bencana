@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Peta vektor bergaya prototipe PoskoSync (tanpa bergantung aset eksternal).
 class MapImage extends StatelessWidget {
   const MapImage({super.key});
 
@@ -20,7 +19,6 @@ class _VectorMapPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
 
-    // Latar gradien hangat: linear-gradient(135deg, #FFE9D2, #FFD2A8)
     final bgPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
@@ -29,7 +27,6 @@ class _VectorMapPainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRect(rect, bgPaint);
 
-    // Grid kotak tipis putih transparan
     final gridPaint = Paint()
       ..color = const Color(0x88FFFFFF)
       ..strokeWidth = 1.5;
@@ -44,7 +41,6 @@ class _VectorMapPainter extends CustomPainter {
     final sx = size.width / 200.0;
     final sy = size.height / 200.0;
 
-    // Taman hijau (#E3EFCB)
     final parkPaint = Paint()..color = const Color(0xFFE3EFCB);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -54,7 +50,6 @@ class _VectorMapPainter extends CustomPainter {
       parkPaint,
     );
 
-    // Blok bangunan (#F9C79A)
     final blockPaint = Paint()..color = const Color(0xFFF9C79A);
     final blocks = [
       Rect.fromLTWH(82 * sx, 18 * sy, 30 * sx, 20 * sy),
@@ -70,7 +65,6 @@ class _VectorMapPainter extends CustomPainter {
       );
     }
 
-    // Sungai (#CFE6F2)
     final riverPaint = Paint()
       ..color = const Color(0xFFCFE6F2)
       ..style = PaintingStyle.stroke
@@ -96,7 +90,6 @@ class _VectorMapPainter extends CustomPainter {
       );
     canvas.drawPath(river, riverPaint);
 
-    // Jalan utama putih
     final road1 = Paint()
       ..color = AppColors.surface
       ..style = PaintingStyle.stroke

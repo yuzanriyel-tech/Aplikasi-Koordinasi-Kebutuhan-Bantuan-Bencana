@@ -11,10 +11,8 @@ class Penyaluran {
   final DateTime updatedAt;
   final SyncStatus syncStatus;
 
-  /// Path file foto serah terima (null = tidak ada foto).
   final String? fotoPath;
 
-  /// URL foto serah terima di server (`/uploads/...`).
   final String? fotoUrl;
 
   Penyaluran({
@@ -39,7 +37,6 @@ class Penyaluran {
 
   bool get adaFoto => adaFotoLokal || adaFotoServer;
 
-  /// Foto lokal yang belum pernah diunggah ke server.
   bool get perluUnggahFoto => adaFotoLokal && !adaFotoServer;
 
   Penyaluran copyWith({
@@ -102,8 +99,6 @@ class Penyaluran {
     );
   }
 
-  /// Membentuk [Penyaluran] dari baris respons `GET /api/sync` (kolom server).
-  /// `foto_path` milik server diabaikan; path lokal HP ini dipertahankan dari [local].
   factory Penyaluran.fromServerMap(Map<String, dynamic> map, {Penyaluran? local}) {
     final tanggalMs = (map['tanggal'] as num?)?.toInt() ?? 0;
     final updatedMs = (map['updated_at'] as num?)?.toInt() ?? tanggalMs;

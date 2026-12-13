@@ -21,9 +21,6 @@ class DetailScreen extends StatefulWidget {
 }
 
 class _DetailScreenState extends State<DetailScreen> {
-  // Keterangan diubah lewat tombol edit pada kartu (form kebutuhan) agar
-  // tersimpan & tersinkron. Fitur "Tulis Catatan" lama dihapus karena
-  // catatannya tidak pernah tersimpan dan menduplikasi kolom Keterangan.
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +41,6 @@ class _DetailScreenState extends State<DetailScreen> {
             24,
           ),
           children: [
-            // Ringkasan tanpa pengulangan: nama barang sudah di judul halaman,
-            // foto/lokasi/keterangan masing-masing tampil SATU kali di bawah.
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -88,7 +83,6 @@ class _DetailScreenState extends State<DetailScreen> {
                       ],
                     ),
                   ),
-                  // Edit penuh hanya selama data belum terkirim (FR-13).
                   if (item.syncStatus != SyncStatus.sent) ...[
                   const SizedBox(width: 8),
                   PoskoActionCircle(

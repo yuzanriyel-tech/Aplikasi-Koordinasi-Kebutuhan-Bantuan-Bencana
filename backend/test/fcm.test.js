@@ -7,7 +7,6 @@ const { createApp } = require('../src/app');
 
 const FID = 'fid_perangkat_uji_1234567890';
 
-/** Pengirim FCM palsu: mencatat pesan, tidak menghubungi Firebase. */
 function makeFakeSender({ unregistered = [] } = {}) {
   const calls = [];
   const sender = async (message) => {
@@ -77,7 +76,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
   const { app, base, headers, close } = await startServer(sender);
 
   try {
-    // Wajib login untuk mendaftarkan perangkat
     const noAuth = await fetch(`${base}/api/fcm/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -85,7 +83,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
     });
     assert.equal(noAuth.status, 401);
 
-    // FID tidak valid ditolak
     const bad = await fetch(`${base}/api/fcm/token`, {
       method: 'POST',
       headers,
@@ -93,7 +90,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
     });
     assert.equal(bad.status, 400);
 
-    // Daftar perangkat (dua kali tetap satu baris)
     for (let i = 0; i < 2; i++) {
       const reg = await fetch(`${base}/api/fcm/token`, {
         method: 'POST',
@@ -109,8 +105,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
       .all('081234567890');
     assert.equal(rows.length, 1);
 
-    // Sync 1 kebutuhan biasa + 1 urgensi tinggi -> SATU notifikasi saja,
-    // di saluran prioritas tertinggi karena ada urgensi tinggi.
     await fetch(`${base}/api/sync`, {
       method: 'POST',
       headers,
@@ -132,7 +126,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
     assert.equal(calls[0].android.notification.channelId, 'poskosync_critical');
     assert.equal(calls[0].android.notification.priority, 'max');
 
-    // Sync biasa -> "Sinkronisasi Berhasil" di saluran push biasa
     await fetch(`${base}/api/sync`, {
       method: 'POST',
       headers,
@@ -143,7 +136,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
     assert.equal(calls[1].data.type, 'sync');
     assert.equal(calls[1].android.notification.channelId, 'poskosync_push');
 
-    // Laporan diperbarui -> 1 notifikasi, tujuan riwayat, tanpa urgensi ulang
     await fetch(`${base}/api/sync`, {
       method: 'POST',
       headers,
@@ -161,7 +153,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
     assert.equal(calls[2].data.type, 'riwayat');
     assert.match(calls[2].notification.body, /laporan tersimpan/);
 
-    // Hanya penghapusan -> TIDAK ada FCM (cukup notifikasi lokal di HP)
     const delOnly = await fetch(`${base}/api/sync`, {
       method: 'POST',
       headers,
@@ -180,7 +171,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
     assert.equal((await delOnly.json()).summary.deleted, 1);
     assert.equal(calls.length, 3);
 
-    // Sync kosong -> tidak ada notifikasi
     await fetch(`${base}/api/sync`, {
       method: 'POST',
       headers,
@@ -188,7 +178,6 @@ test('FCM: daftar perangkat, notifikasi sinkronisasi, urgensi tinggi, dan logout
     });
     assert.equal(calls.length, 3);
 
-    // Logout: hapus perangkat -> sync berikutnya tidak mengirim notifikasi
     const del = await fetch(`${base}/api/fcm/token`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// Latar ilustrasi penuh untuk halaman autentikasi (Splash, Masuk, Daftar Posko).
 class AuthBackground extends StatelessWidget {
   const AuthBackground({super.key});
 
@@ -36,8 +35,6 @@ class AuthBackground extends StatelessWidget {
   }
 }
 
-/// Membatasi rebuild akibat animasi keyboard hanya pada padding bawah,
-/// sehingga seluruh form & input di dalam [child] tidak ikut dibangun ulang tiap frame.
 class AuthKeyboardPadding extends StatelessWidget {
   const AuthKeyboardPadding({super.key, required this.child});
 
@@ -53,7 +50,6 @@ class AuthKeyboardPadding extends StatelessWidget {
   }
 }
 
-/// Kartu putih membulat mengambang di atas ilustrasi latar.
 class AuthFloatingCard extends StatelessWidget {
   const AuthFloatingCard({super.key, required this.child});
 
@@ -82,7 +78,6 @@ class AuthFloatingCard extends StatelessWidget {
   }
 }
 
-/// Input berbentuk kapsul abu-abu lembut sesuai mockup Masuk & Daftar Posko.
 class AuthPillField extends StatefulWidget {
   const AuthPillField({
     super.key,
@@ -173,7 +168,6 @@ class _AuthPillFieldState extends State<AuthPillField> {
   }
 }
 
-/// Tombol utama gelap berbentuk kapsul (Masuk / Daftar) sesuai mockup.
 class AuthDarkButton extends StatelessWidget {
   const AuthDarkButton({
     super.key,

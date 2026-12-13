@@ -50,7 +50,6 @@ function verifyPassword(storedHash, credentials = {}) {
     };
   }
 
-  // Kompatibilitas akun lama berformat SHA-256 agar otomatis ter-upgrade ke bcrypt saat login
   const storedBuf = Buffer.from(String(storedHash), 'utf8');
   const candBuf = Buffer.from(candidate, 'utf8');
   const valid =
@@ -167,7 +166,6 @@ function openDatabase(dbPath) {
     );
   `);
 
-  // Perangkat penerima push notification FCM (Firebase Installation ID per akun posko)
   db.exec(`
     CREATE TABLE IF NOT EXISTS device_tokens (
       fid TEXT PRIMARY KEY,
@@ -179,7 +177,6 @@ function openDatabase(dbPath) {
       ON device_tokens(account_phone);
   `);
 
-  // Migrasi aman untuk database lama yang sudah ada sebelumnya
   ensureColumn(db, 'kebutuhan', 'photo_url', 'TEXT');
   ensureColumn(db, 'kebutuhan', 'deleted_at', 'INTEGER');
   ensureColumn(db, 'penerimaan_bantuan', 'deleted_at', 'INTEGER');
@@ -195,15 +192,12 @@ function openDatabase(dbPath) {
       ON penyaluran_bantuan(account_phone, updated_at);
   `);
 
-  // Hapus data contoh lama dari aplikasi versi sebelumnya (client_id "*-seed-*"),
-  // agar server hanya berisi data posko sungguhan.
   db.exec(`
     DELETE FROM kebutuhan WHERE client_id LIKE '%-seed-%';
     DELETE FROM penerimaan_bantuan WHERE client_id LIKE '%-seed-%';
     DELETE FROM penyaluran_bantuan WHERE client_id LIKE '%-seed-%';
   `);
 
-  // Seed akun demo default sesuai PRD & aplikasi Flutter (081234567890 / password123)
   const demoExists = db
     .prepare('SELECT phone FROM accounts WHERE phone = ?')
     .get('081234567890');

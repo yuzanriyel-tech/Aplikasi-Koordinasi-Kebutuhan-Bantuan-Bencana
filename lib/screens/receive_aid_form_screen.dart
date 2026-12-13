@@ -14,11 +14,6 @@ import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_widgets.dart';
 import '../widgets/satuan_field.dart';
 
-/// Form Pencatatan Penerimaan Bantuan Masuk (Modul D — FR-25 & FR-26).
-/// Mendukung dua jalur:
-/// 1. Konfirmasi bantuan dari laporan kebutuhan yang sudah terkirim (jumlah dapat disesuaikan).
-/// 2. Pencatatan bantuan masuk tambahan/donasi langsung tanpa permintaan sebelumnya.
-/// Setiap simpan langsung menambah Rekap Stok Posko (Modul E).
 class ReceiveAidFormScreen extends StatefulWidget {
   const ReceiveAidFormScreen({super.key, this.fromReport});
 
@@ -37,7 +32,6 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
 
   String? _satuan;
 
-  // Ditentukan sekali saat halaman dibuka: satuan dari laporan dikunci.
   bool _dariLaporan = false;
   bool _saving = false;
   bool _submitted = false;
@@ -48,8 +42,6 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
     final report = widget.fromReport;
     if (report != null) {
       _jenisCtrl.text = report.namaKebutuhan;
-      // Isi otomatis dengan SISA yang belum diterima (bukan jumlah penuh),
-      // agar penerimaan bertahap tidak tercatat dobel.
       final sudahDiterima = PenerimaanRepository.instance
           .totalReceivedForKebutuhan(report.clientId);
       final sisa = report.quantityInt - sudahDiterima;
@@ -91,8 +83,6 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
       satuan: satuan,
       catatan: catatan,
       receivedAt: now,
-      // Selalu `pending` dulu: status "Terkirim" hanya setelah server
-      // mengonfirmasi (aturan PRD). Saat online, AppState langsung mengirimnya.
       syncStatus: SyncStatus.pending,
     );
 
@@ -186,8 +176,6 @@ class _ReceiveAidFormScreenState extends State<ReceiveAidFormScreen> {
                         children: [
                           const PoskoFieldLabel('Satuan'),
                           const SizedBox(height: 8),
-                          // Dari laporan: satuan mengikuti laporan (terkunci)
-                          // agar stok tidak tercampur satuan berbeda.
                           if (_dariLaporan)
                             InputDecorator(
                               decoration: poskoInputDecoration(),

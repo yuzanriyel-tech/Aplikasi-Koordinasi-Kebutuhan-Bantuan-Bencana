@@ -10,11 +10,6 @@ import 'penerimaan_repository.dart';
 import 'posko_database.dart';
 import 'sync_meta_repository.dart';
 
-/// Repositori distribusi & rekap stok posko (Modul E — FR-27 s.d. FR-31).
-///
-/// Sesuai PRD v2.0, sisa stok posko dihitung otomatis dan deterministik dari:
-///   `Total Bantuan Diterima (PenerimaanRepository / Modul D)`
-///   dikurangi `Total Penyaluran ke Pengungsi (DistributionRepository / Modul E)`.
 class DistributionRepository extends ChangeNotifier {
   DistributionRepository._() {
     PenerimaanRepository.instance.addListener(notifyListeners);
@@ -44,8 +39,6 @@ class DistributionRepository extends ChangeNotifier {
     final db = await PoskoDatabase.instance.database;
     if (db == null) return;
 
-    // Data contoh (seed) hanya untuk test & tampilan awal versi lama.
-    // Di HP sungguhan dihapus agar tidak ada data palsu berstatus Terkirim.
     await db.delete(
       'penyaluran_bantuan',
       where: 'client_id LIKE ?',
@@ -53,15 +46,13 @@ class DistributionRepository extends ChangeNotifier {
     );
     final rows =
         await db.query('penyaluran_bantuan', orderBy: 'tanggal DESC');
-    _riwayat.clear(); // database kosong = belum ada data, tanpa data contoh
+    _riwayat.clear();
     if (rows.isNotEmpty) {
       _riwayat.addAll(rows.map(Penyaluran.fromMap));
     }
     notifyListeners();
   }
 
-  /// Menghapus seluruh data penyaluran di HP (dipakai saat akun lain masuk
-  /// di HP ini, agar data antar-akun tidak tercampur — NFR-11).
   Future<void> clearLocal() async {
     _riwayat.clear();
     notifyListeners();
@@ -76,17 +67,12 @@ class DistributionRepository extends ChangeNotifier {
       .where((p) => p.syncStatus != SyncStatus.sent)
       .toList(growable: false);
 
-  /// Kunci unik stok: pasangan `(jenisBarang, satuan)` (case-insensitive)
-  /// agar barang yang sama dengan satuan berbeda (mis. Air Mineral botol vs dus)
-  /// tidak digabung menjadi satu.
   static String stockKey(String jenisBarang, String satuan) {
     final nama = jenisBarang.trim().toLowerCase();
     final unit = satuan.trim().isEmpty ? 'unit' : satuan.trim().toLowerCase();
     return '$nama|$unit';
   }
 
-  /// Daftar rekap stok posko: `Total Diterima (Modul D) - Total Tersalur (Modul E)`,
-  /// dikelompokkan per pasangan `(jenisBarang, satuan)`.
   List<StokBarang> get stok {
     final receivedItems = PenerimaanRepository.instance.items;
 
@@ -170,12 +156,9 @@ class DistributionRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Penyaluran dengan foto lokal yang belum diunggah ke server.
   List<Penyaluran> get itemsNeedingPhotoUpload =>
       _riwayat.where((p) => p.perluUnggahFoto).toList(growable: false);
 
-  /// Menyimpan URL foto server tanpa mengubah `updatedAt`; yang sudah `sent`
-  /// kembali `pending` agar `foto_url` ikut terkirim.
   void attachPhotoUrl(String clientId, String url) {
     final index = _riwayat.indexWhere((e) => e.clientId == clientId);
     if (index == -1) return;
@@ -191,7 +174,6 @@ class DistributionRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menandai data yang baru saja terkirim sebagai `sent` (lewati yang diubah saat pengiriman).
   int markSynced(Iterable<Penyaluran> pushed) {
     var synced = 0;
     for (final sent in pushed) {
@@ -210,7 +192,6 @@ class DistributionRepository extends ChangeNotifier {
     return synced;
   }
 
-  /// Menggabungkan perubahan dari `GET /api/sync` (last-write-wins berdasar `updated_at`).
   int mergeRemote(List<Map<String, dynamic>> rows) {
     var changed = 0;
     for (final row in rows) {
@@ -246,7 +227,6 @@ class DistributionRepository extends ChangeNotifier {
         unawaited(_upsert(merged));
         changed++;
       } catch (_) {
-        // Baris server tidak valid: lewati.
       }
     }
     if (changed > 0) {

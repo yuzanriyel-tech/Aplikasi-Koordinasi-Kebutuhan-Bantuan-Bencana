@@ -10,8 +10,6 @@ import '../widgets/posko_app_bar.dart';
 import '../widgets/posko_bottom_nav.dart';
 import '../widgets/posko_widgets.dart';
 
-/// Rekap Stok Posko (Modul E — FR-27):
-/// Dihitung otomatis dari Penerimaan Bantuan (Modul D) dikurangi Penyaluran.
 class RekapStokScreen extends StatelessWidget {
   final List<StokBarang>? stok;
 
@@ -116,7 +114,6 @@ class RekapStokScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            // FR-27: tampilkan persentase sisa stok.
             'Sisa ${b.sisa} dari ${b.awal} ${b.satuan} (${b.awal > 0 ? (b.sisa * 100 / b.awal).round() : 0}%) · Tersalur ${b.tersalur} ${b.satuan}',
             style: const TextStyle(color: AppColors.muted, fontSize: 14),
           ),

@@ -21,7 +21,6 @@ import '../services/push_service.dart';
 
 enum ConnectionMode { online, offline, waitingSync }
 
-/// State jaringan & mesin sinkronisasi otomatis ke REST API (Modul C — FR-16 s.d. FR-20).
 class AppState extends ChangeNotifier {
   AppState._();
   static final AppState instance = AppState._();
@@ -42,7 +41,7 @@ class AppState extends ChangeNotifier {
   static const _syncRetryEvery = Duration(seconds: 30);
   int _lastPendingTotal = 0;
   int _checkId = 0;
-  bool _background = false; // true = berjalan di tugas latar belakang
+  bool _background = false;
   bool _bgScheduled = false;
   bool _appVisible = true;
   AppLifecycleListener? _lifecycle;
@@ -64,9 +63,6 @@ class AppState extends ChangeNotifier {
     _watchRepositories();
     final connectivity = Connectivity();
     _subscription = connectivity.onConnectivityChanged.listen(_onChanged);
-    // Jadwal sinkron Android hanya dipasang saat aplikasi DITINGGALKAN.
-    // Selama aplikasi dipakai, sinkron berjalan di aplikasi sendiri sehingga
-    // tidak ada proses latar belakang tambahan (tidak bikin lag).
     _lifecycle = AppLifecycleListener(
       onHide: () {
         _appVisible = false;
@@ -78,7 +74,7 @@ class AppState extends ChangeNotifier {
         if (_online && _hasQueue) syncNow();
       },
     );
-    unawaited(BackgroundSync.cancel()); // sisa jadwal dari sesi sebelumnya
+    unawaited(BackgroundSync.cancel());
     _onChanged(await connectivity.checkConnectivity());
   }
 
@@ -94,9 +90,6 @@ class AppState extends ChangeNotifier {
     _lifecycle = null;
   }
 
-  // FR-17 / NFR-05: saat HP SUDAH online dan ada data baru/berubah dari modul
-  // mana pun (kebutuhan, edit riwayat, penerimaan, penyaluran), kirim otomatis
-  // tanpa menunggu koneksi putus-sambung (tidak perlu tombol kirim manual).
   int get _pendingTotal =>
       ItemRepository.instance.pendingCount +
       PenerimaanRepository.instance.pendingItems.length +
@@ -115,10 +108,8 @@ class AppState extends ChangeNotifier {
     DistributionRepository.instance.removeListener(_onDataChanged);
   }
 
-  /// FR-17 "retry gagal": server tidak terjangkau padahal HP online
-  /// (mis. server sedang deploy) -> coba lagi otomatis tiap 30 detik.
   void _scheduleSyncRetry() {
-    if (_subscription == null) return; // hanya saat aplikasi berjalan (bukan test)
+    if (_subscription == null) return;
     _syncRetryTimer?.cancel();
     _syncRetryTimer = Timer(_syncRetryEvery, () {
       if (_online && _pendingTotal > 0) syncNow();
@@ -128,8 +119,6 @@ class AppState extends ChangeNotifier {
   bool get _hasQueue =>
       _pendingTotal > 0 || SyncMetaRepository.instance.tombstones.isNotEmpty;
 
-  /// Ada antrean -> jadwalkan sinkron Android yang tetap jalan walau aplikasi
-  /// ditutup; antrean kosong -> batalkan jadwal.
   void _updateBackgroundJob() {
     final want = !_appVisible && _hasQueue;
     if (want == _bgScheduled) return;
@@ -137,16 +126,12 @@ class AppState extends ChangeNotifier {
     unawaited(want ? BackgroundSync.schedule() : BackgroundSync.cancel());
   }
 
-  /// Sinyal dari tugas latar belakang saat aplikasi masih hidup di memori.
-  /// Mengembalikan `true` jika antrean sudah kosong.
   Future<bool> syncWhenSignalled() async {
     if (!_online) await _onChanged(await Connectivity().checkConnectivity());
     if (_online && _hasQueue) await syncNow();
     return !_hasQueue;
   }
 
-  /// Dipanggil tugas latar belakang saat aplikasi sudah DITUTUP.
-  /// Mengembalikan `true` jika antrean sudah kosong (tidak perlu diulang).
   Future<bool> syncInBackground() async {
     _background = true;
     if (!_hasQueue) return true;
@@ -162,10 +147,8 @@ class AppState extends ChangeNotifier {
     final increased = total > _lastPendingTotal;
     _lastPendingTotal = total;
     if (!increased || !_online) return;
-    // Jeda singkat agar beberapa perubahan beruntun dikirim dalam satu batch.
     _autoSyncDebounce?.cancel();
     _autoSyncDebounce = Timer(const Duration(seconds: 2), () {
-      // syncNow() sudah mengantre jika sinkronisasi lain sedang berjalan.
       if (_online && _pendingTotal > 0) syncNow();
     });
   }
@@ -191,7 +174,6 @@ class AppState extends ChangeNotifier {
 
   Future<bool> _canReachInternet() async {
     if (kIsWeb) return true;
-    // Prioritaskan pengecekan server lokal/mandiri (bekerja di LAN/USB tanpa DNS internet)
     if (await ApiService.instance.checkHealth()) return true;
     try {
       final found =
@@ -213,13 +195,6 @@ class AppState extends ChangeNotifier {
     if (value) syncNow();
   }
 
-  /// Sinkronisasi otomatis maupun manual ke REST API mandiri (FR-17 s.d. FR-20).
-  ///
-  /// Urutan: unggah foto → push (`POST /api/sync`, termasuk tombstone hapus)
-  /// → pull (`GET /api/sync?since=`) lalu gabungkan ke SQLite lokal.
-  ///
-  /// Pemanggilan bersamaan diantrekan (serial) agar data yang disimpan saat
-  /// sinkronisasi berjalan tidak terlewat.
   Future<bool> syncNow() {
     final previous = _running;
     final next = previous == null
@@ -260,10 +235,8 @@ class AppState extends ChangeNotifier {
 
     final account = AuthRepository.instance.activeOrDemoAccount;
 
-    // 1. Unggah foto lokal agar `photo_url` / `foto_url` ikut terkirim.
     await _uploadPendingPhotos(account);
 
-    // 2. Push data pending + tombstone penghapusan.
     final pendingKebutuhan = ItemRepository.instance.pendingItems;
     final pendingPenerimaan = PenerimaanRepository.instance.pendingItems;
     final pendingPenyaluran = DistributionRepository.instance.pendingItems;
@@ -299,7 +272,6 @@ class AppState extends ChangeNotifier {
       ItemRepository.instance.markPendingAsFailed();
     }
 
-    // 3. Pull perubahan server (hanya jika push tidak gagal).
     ApiPullResult? pull;
     var pulledChanges = 0;
     if (pushOk && _online) {
@@ -358,10 +330,6 @@ class AppState extends ChangeNotifier {
       await NotificationService.instance
           .clearAfterSuccessfulSync(queueEmpty: _pendingTotal == 0);
       if (!_background) await _vibrateOnSyncSuccess();
-      // FR-20: saat online, notifikasi "berhasil" dikirim server lewat FCM.
-      // Notifikasi lokal hanya cadangan jika FCM belum aktif di HP/server ini.
-      // Penghapusan saja tidak perlu notifikasi "berhasil": sudah ada
-      // notifikasi lokal saat data dihapus (sama dengan aturan server).
       final adaDataBaru = pendingKebutuhan.isNotEmpty ||
           pendingPenerimaan.isNotEmpty ||
           pendingPenyaluran.isNotEmpty;
@@ -383,12 +351,9 @@ class AppState extends ChangeNotifier {
       _scheduleSyncRetry();
       return false;
     }
-    // Tidak ada yang dikirim: berhasil bila tarik data berhasil (tanpa notifikasi).
     return pull?.success ?? false;
   }
 
-  /// Mengunggah foto lokal (kebutuhan & penyaluran) yang belum punya URL server.
-  /// Berhenti pada kegagalan jaringan pertama agar sinkronisasi tidak tertahan.
   Future<void> _uploadPendingPhotos(PoskoAccount account) async {
     final kebutuhan = ItemRepository.instance.itemsNeedingPhotoUpload;
     final penyaluran = DistributionRepository.instance.itemsNeedingPhotoUpload;
@@ -416,7 +381,6 @@ class AppState extends ChangeNotifier {
 
   bool _serverPushReady(PoskoAccount account) {
     if (PushService.instance.serverPushReady) return true;
-    // Di latar belakang PushService tidak berjalan: pakai status tersimpan.
     return _background &&
         SyncMetaRepository.instance.value(PushService.pushReadyKey) ==
             PushService.pushReadyValue(

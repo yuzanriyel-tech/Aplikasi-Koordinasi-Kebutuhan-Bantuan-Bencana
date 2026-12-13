@@ -9,12 +9,6 @@ import 'posko_database.dart';
 import 'sync_log_repository.dart';
 import 'sync_meta_repository.dart';
 
-/// Satu HP hanya menyimpan data milik SATU akun posko dalam satu waktu
-/// (NFR-11: data posko tidak tampil ke akun lain).
-///
-/// Saat akun lain masuk di HP yang sama, data lokal akun sebelumnya
-/// dibersihkan lalu data akun baru ditarik dari server. Jika masih ada data
-/// yang belum terkirim, pengguna diperingatkan lebih dulu.
 class LocalDataOwner {
   LocalDataOwner._();
 
@@ -47,13 +41,10 @@ class LocalDataOwner {
       PenerimaanRepository.instance.pendingItems.length +
       DistributionRepository.instance.pendingItems.length;
 
-  /// Nomor telepon pemilik data diganti lewat Profil: data tetap miliknya.
   static Future<void> renameOwner(String oldPhone, String newPhone) async {
     if (await _read() == oldPhone) await _write(newPhone);
   }
 
-  /// Dipanggil setelah login berhasil. Mengembalikan `false` jika pengguna
-  /// membatalkan (data akun lain yang belum terkirim tidak jadi dihapus).
   static Future<bool> prepareFor(BuildContext context, String phone) async {
     final owner = await _read();
     if (owner == null || owner == phone) {

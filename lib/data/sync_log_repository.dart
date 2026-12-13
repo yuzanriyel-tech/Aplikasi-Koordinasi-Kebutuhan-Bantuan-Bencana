@@ -6,7 +6,6 @@ import 'package:sqflite/sqflite.dart';
 import '../models/sync_log.dart';
 import 'posko_database.dart';
 
-/// Repositori log riwayat sinkronisasi (Modul C — FR-18).
 class SyncLogRepository extends ChangeNotifier {
   SyncLogRepository._();
   static final SyncLogRepository instance = SyncLogRepository._();
@@ -33,8 +32,6 @@ class SyncLogRepository extends ChangeNotifier {
     final db = await PoskoDatabase.instance.database;
     if (db == null) return;
 
-    // Log contoh (seed) hanya untuk test; di HP sungguhan dihapus agar Log
-    // Sinkronisasi hanya berisi aktivitas nyata.
     await db.delete('sync_logs', where: 'id LIKE ?', whereArgs: ['log-seed-%']);
     final rows = await db.query('sync_logs', orderBy: 'synced_at DESC');
     _logs
@@ -43,7 +40,6 @@ class SyncLogRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus seluruh log di HP (dipakai saat akun lain masuk di HP ini).
   Future<void> clearLocal() async {
     _logs.clear();
     notifyListeners();

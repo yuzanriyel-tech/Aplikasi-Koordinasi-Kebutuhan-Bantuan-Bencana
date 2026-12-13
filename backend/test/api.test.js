@@ -20,13 +20,11 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
   const base = `http://127.0.0.1:${port}`;
 
   try {
-    // 1. Health check
     const healthRes = await fetch(`${base}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
 
-    // 2. Login akun demo default & verifikasi hash di DB adalah bcrypt ($2...)
     const loginRes = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -50,7 +48,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
       Authorization: `Bearer ${loginData.token}`,
     };
 
-    // 3. Register ala Flutter (mengirim SHA-256 password_hash), lalu login via password polos & password_hash
     const clientSha = crypto
       .createHash('sha256')
       .update('rahasia123')
@@ -87,7 +84,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     });
     assert.equal(loginOtherPlain.status, 200);
 
-    // Uji konflik nomor ganda
     const dupRegRes = await fetch(`${base}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -100,7 +96,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     });
     assert.equal(dupRegRes.status, 409);
 
-    // 4. Upload foto valid (PNG <= 1 MB) & validasi error upload
     const unauthUpload = await fetch(`${base}/api/uploads`, {
       method: 'POST',
     });
@@ -126,7 +121,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     assert.equal(uploadJson.ok, true);
     assert.match(uploadJson.file.url, /^\/uploads\/.+\.png$/);
 
-    // Ambil foto oleh pemilik -> 200, oleh posko lain -> 404
     const getPhotoOwner = await fetch(`${base}${uploadJson.file.url}`, {
       headers: { Authorization: `Bearer ${loginData.token}` },
     });
@@ -139,7 +133,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     });
     assert.equal(getPhotoOther.status, 404);
 
-    // Tolak format non-gambar (400) dan file > 1 MB (413)
     const badMimeForm = new FormData();
     badMimeForm.append(
       'file',
@@ -167,7 +160,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     });
     assert.equal(bigRes.status, 413);
 
-    // 5. Sync batch pertama (dengan photo_url hasil upload)
     const now = Date.now();
     const syncPayload = {
       kebutuhan: [
@@ -223,7 +215,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     });
     assert.equal(sync1.status, 200);
 
-    // 6. Kirim ulang payload client_id yang SAMA -> tetap 1 baris (anti-duplikat)
     const sync2 = await fetch(`${base}/api/sync`, {
       method: 'POST',
       headers: authHeaders,
@@ -248,7 +239,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     assert.equal(kebData.data[0].note, 'Tahap 1 diperbarui');
     assert.equal(kebData.data[0].photo_url, uploadJson.file.url);
 
-    // 7. Pull sync dua arah (GET /api/sync)
     const pullAllRes = await fetch(`${base}/api/sync?since=0`, {
       headers: authHeaders,
     });
@@ -264,7 +254,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     });
     assert.equal(badSince.status, 400);
 
-    // 8. Cek rekap stok (50 - 42 = 8 kg -> kritis true)
     const stokRes = await fetch(`${base}/api/stok`, {
       headers: authHeaders,
     });
@@ -275,7 +264,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     assert.equal(stokData.data[0].sisa, 8);
     assert.equal(stokData.data[0].kritis, true);
 
-    // 9. Soft delete lewat endpoint DELETE & lewat POST /api/sync deleted
     const delKebRes = await fetch(`${base}/api/kebutuhan/need-unique-101`, {
       method: 'DELETE',
       headers: authHeaders,
@@ -285,7 +273,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     assert.equal(delKebJson.deleted, 1);
     assert.ok(delKebJson.deleted_at);
 
-    // GET /api/kebutuhan aktif menjadi 0, tapi GET /api/sync tetap membawa tombstone deleted_at
     const kebAfterDel = await fetch(`${base}/api/kebutuhan`, {
       headers: authHeaders,
     });
@@ -311,7 +298,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     const syncDelJson = await syncDelRes.json();
     assert.equal(syncDelJson.summary.deleted, 1);
 
-    // Pull incremental sejak `now + 2000` hanya mengembalikan penyaluran yang di-soft-delete
     const pullDeltaRes = await fetch(`${base}/api/sync?since=${now + 2000}`, {
       headers: authHeaders,
     });
@@ -319,7 +305,6 @@ test('PoskoSync REST API end-to-end: bcrypt auth, sync anti-duplikat, pull sync,
     assert.equal(pullDelta.data.penyaluran.length, 1);
     assert.ok(pullDelta.data.penyaluran[0].deleted_at);
 
-    // Setelah penyaluran di-soft-delete, stok tersalur kembali 0 & sisa 50
     const stokAfterDelRes = await fetch(`${base}/api/stok`, {
       headers: authHeaders,
     });

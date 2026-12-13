@@ -279,7 +279,6 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Catat bantuan masuk cukup satu pintu: kartu di Beranda.
       appBar: const PoskoAppBar(title: 'Riwayat Penyaluran'),
       body: ListenableBuilder(
         listenable: Listenable.merge([PenerimaanRepository.instance, _distRepo]),
@@ -295,8 +294,6 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
               92,
             ),
             children: [
-              // Pintu ke Rekap Stok. Jumlah penyaluran tidak diulang di sini
-              // karena daftarnya sudah tampil di bawah.
               PoskoBanner(
                 icon: Icons.inventory_2_outlined,
                 title: 'Rekap Stok Posko',

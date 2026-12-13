@@ -1,13 +1,9 @@
 import 'item.dart';
 
-/// Catatan penerimaan bantuan masuk di posko (Modul D — FR-25).
-/// Setiap penerimaan akan langsung menambah stok posko yang dihitung di Modul E.
 class PenerimaanBantuan {
   final String id;
   final String clientId;
 
-  /// Opsional: `clientId` dari kebutuhan bantuan (Modul A/D) yang terpenuhi.
-  /// Null jika bantuan masuk berasal dari donasi langsung / tambahan tanpa permintaan sebelumnya.
   final String? kebutuhanClientId;
   final String jenisBarang;
   final int jumlahDiterima;
@@ -84,7 +80,6 @@ class PenerimaanBantuan {
     );
   }
 
-  /// Membentuk [PenerimaanBantuan] dari baris respons `GET /api/sync`.
   factory PenerimaanBantuan.fromServerMap(Map<String, dynamic> map,
       {PenerimaanBantuan? local}) {
     final receivedMs = (map['received_at'] as num?)?.toInt() ?? 0;

@@ -24,7 +24,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Majukan timer 1.5 detik agar otomatis pindah ke halaman Login
       await tester.pump(const Duration(milliseconds: 1600));
       await tester.pumpAndSettle();
 
@@ -56,7 +55,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verifikasi data item tampil tanpa pengulangan
       expect(find.text('Selimut Tebal'), findsOneWidget);
       expect(find.text('Koordinat GPS Posko'), findsOneWidget);
       expect(find.text('-0.9471, 100.4172'), findsOneWidget);
@@ -66,7 +64,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Item belum terkirim -> tombol Edit Kebutuhan harus muncul dan membuka Form Edit
       final editBtn = find.byTooltip('Edit Kebutuhan');
       expect(editBtn, findsOneWidget);
 

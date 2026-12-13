@@ -14,7 +14,7 @@ const { signToken, requireAuth } = require('./auth');
 const { validateRegister, validateSync } = require('./validators');
 const { createNotifier } = require('./fcm');
 
-const MAX_PHOTO_BYTES = 1024 * 1024; // 1 MB sesuai PRD
+const MAX_PHOTO_BYTES = 1024 * 1024;
 const ALLOWED_IMAGE_MIME = {
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
@@ -78,7 +78,6 @@ function createApp(dbPath, options = {}) {
 
   const app = express();
 
-  // Push notification FCM (opsional): tanpa kredensial, server tetap normal.
   const notifier = createNotifier(
     db,
     options.pushSender !== undefined ? options.pushSender : undefined
@@ -113,8 +112,6 @@ function createApp(dbPath, options = {}) {
       timestamp: Date.now(),
     });
   });
-
-  // --- MODUL DASAR: AUTENTIKASI & PROFIL ---
 
   app.post('/api/auth/register', validateRegister, (req, res) => {
     const {
@@ -322,14 +319,11 @@ function createApp(dbPath, options = {}) {
     });
   });
 
-  // --- PUSH NOTIFICATION FCM: DAFTAR / HAPUS PERANGKAT ---
-
   function readFid(req) {
     const fid = String(req.body?.fid || '').trim();
     return fid.length >= 10 && fid.length <= 512 ? fid : '';
   }
 
-  // Dipanggil aplikasi setelah login / saat Installation ID berubah.
   app.post('/api/fcm/token', requireAuth, (req, res) => {
     const fid = readFid(req);
     if (!fid) {
@@ -337,7 +331,6 @@ function createApp(dbPath, options = {}) {
         .status(400)
         .json({ ok: false, message: 'Installation ID (fid) tidak valid.' });
     }
-    // Satu perangkat hanya terhubung ke satu akun (akun terakhir yang login).
     db.prepare(
       `INSERT INTO device_tokens (fid, account_phone, platform, updated_at)
        VALUES (?, ?, 'android', ?)
@@ -348,8 +341,6 @@ function createApp(dbPath, options = {}) {
     return res.json({ ok: true, push_enabled: notifier.enabled });
   });
 
-  // Dipanggil saat logout. Tidak wajib token karena sesi lokal sudah dihapus;
-  // FID bersifat acak dan hanya diketahui perangkat itu sendiri.
   app.delete('/api/fcm/token', (req, res) => {
     const fid = readFid(req);
     if (!fid) {
@@ -360,8 +351,6 @@ function createApp(dbPath, options = {}) {
     const result = db.prepare('DELETE FROM device_tokens WHERE fid = ?').run(fid);
     return res.json({ ok: true, deleted: result.changes });
   });
-
-  // --- MODUL C: SINKRONISASI BATCH ANTI-DUPLIKAT (UNIQUE client_id) ---
 
   const upsertKebutuhan = db.prepare(`
     INSERT INTO kebutuhan (
@@ -445,16 +434,6 @@ function createApp(dbPath, options = {}) {
     `),
   };
 
-  /**
-   * Aturan notifikasi (tidak dobel):
-   * - LOKAL (di HP, langsung saat aksi): simpan kebutuhan, antrean offline,
-   *   gagal sinkron, laporan diubah/dihapus, bantuan diterima, stok kritis.
-   * - FCM (dari server, setelah data benar-benar diterima server): SATU pesan
-   *   per sinkronisasi yang membawa data baru/berubah (FR-20). Jika ada
-   *   kebutuhan urgensi tinggi, pesan yang sama dikirim di saluran prioritas
-   *   tertinggi (FR-26). Penghapusan saja TIDAK dikirim lewat FCM karena sudah
-   *   dikonfirmasi notifikasi lokal di HP.
-   */
   function notifySyncResult(phone, { total, urgentNew, laporanChanged }) {
     if (total <= 0) return;
 
@@ -503,7 +482,6 @@ function createApp(dbPath, options = {}) {
     let syncedPenerimaan = 0;
     let syncedPenyaluran = 0;
     let syncedDeleted = 0;
-    // Untuk push notification FCM (FR-20 & FR-25)
     let urgentNew = 0;
     let laporanChanged = 0;
     const findKebutuhan = db.prepare(
@@ -654,7 +632,6 @@ function createApp(dbPath, options = {}) {
     });
   });
 
-  // Pull sinkronisasi dua arah: ambil perubahan sejak timestamp `since` (termasuk soft-delete)
   app.get('/api/sync', requireAuth, (req, res) => {
     const rawSince = req.query.since;
     let since = 0;
@@ -705,8 +682,6 @@ function createApp(dbPath, options = {}) {
       },
     });
   });
-
-  // --- UPLOAD & AKSES FOTO BUKTI (MAKS 1 MB, TERAUTENTIKASI) ---
 
   app.post('/api/uploads', requireAuth, (req, res) => {
     handlePhotoUploadFields(req, res, (err) => {
@@ -796,8 +771,6 @@ function createApp(dbPath, options = {}) {
     res.type(record.mime_type);
     return res.sendFile(filePath);
   });
-
-  // --- ENDPOINT INSPEKSI DATA PER ENTITAS & REKAP STOK ---
 
   app.get('/api/kebutuhan', requireAuth, (req, res) => {
     const rows = db

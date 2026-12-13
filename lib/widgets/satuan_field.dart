@@ -4,10 +4,6 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import 'posko_widgets.dart';
 
-/// Pilihan satuan untuk form Tambah Kebutuhan & Catat Bantuan Masuk.
-///
-/// Dropdown biasa (ringan, tanpa jendela tambahan). Memilih "Lainnya..."
-/// memunculkan kolom ketik tepat di bawahnya untuk satuan yang belum ada.
 class SatuanField extends StatefulWidget {
   const SatuanField({
     super.key,

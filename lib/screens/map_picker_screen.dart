@@ -13,7 +13,6 @@ import '../widgets/posko_widgets.dart';
 
 enum _LocationSource { initial, picked, gps }
 
-/// Halaman Lokasi Posko: peta OpenStreetMap interaktif (ketuk/geser, zoom, & GPS via "Lokasi saya").
 class MapPickerScreen extends StatefulWidget {
   const MapPickerScreen({super.key, this.initial = PoskoLocation.fallback});
   final PoskoLocation initial;

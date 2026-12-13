@@ -29,12 +29,9 @@ class ApiSyncResult {
   int get totalSynced => syncedKebutuhan + syncedPenerimaan + syncedPenyaluran;
 }
 
-/// Hasil unggah satu foto ke `POST /api/uploads`.
 class PhotoUploadResult {
-  /// URL relatif server (`/uploads/...`); null jika gagal.
   final String? url;
 
-  /// `true` jika wajar dicoba lagi nanti (jaringan/server); `false` jika file tidak layak diunggah.
   final bool retryable;
   final String message;
 
@@ -47,7 +44,6 @@ class PhotoUploadResult {
   bool get ok => url != null;
 }
 
-/// Hasil tarik perubahan dari server (`GET /api/sync?since=`).
 class ApiPullResult {
   final bool success;
   final String message;
@@ -68,12 +64,6 @@ class ApiPullResult {
   int get totalRows => kebutuhan.length + penerimaan.length + penyaluran.length;
 }
 
-/// Klien REST API mandiri PoskoSync (HTTP/HTTPS ke server Node.js + SQLite).
-///
-/// Default URL memakai `--dart-define=API_BASE_URL=...` atau server produksi Railway
-/// (`https://aplikasi-koordinasi-kebutuhan-bantuan-bencana-production.up.railway.app`),
-/// dan juga dapat diubah langsung di layar Log Sinkronisasi (mis. `http://127.0.0.1:3000`
-/// untuk pengujian lokal dengan `adb reverse tcp:3000 tcp:3000`).
 class ApiService extends ChangeNotifier {
   ApiService._();
   static final ApiService instance = ApiService._();
@@ -89,7 +79,6 @@ class ApiService extends ChangeNotifier {
   static const Duration _timeout = Duration(seconds: 12);
   static const Duration _uploadTimeout = Duration(seconds: 30);
 
-  /// Batas ukuran foto di server (PRD: maks 1 MB).
   static const int maxPhotoBytes = 1024 * 1024;
 
   String _baseUrl = _normalizeUrl(_envBaseUrl);
@@ -116,7 +105,6 @@ class ApiService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Contoh: "1 penyaluran terkirim ke server." (hanya jenis yang ada isinya).
   static String _ringkasanTerkirim(int k, int r, int d) {
     final parts = [
       if (k > 0) '$k kebutuhan',
@@ -130,9 +118,6 @@ class ApiService extends ChangeNotifier {
   static const _serverKey = 'server_url';
   static const _serverBuildKey = 'server_url_build';
 
-  /// Memuat alamat server yang pernah disimpan lewat Log Sinkronisasi agar
-  /// tetap dipakai setelah aplikasi ditutup (termasuk sinkron latar belakang).
-  /// Diabaikan jika aplikasi di-build ulang dengan API_BASE_URL berbeda.
   void restoreSavedBaseUrl() {
     final meta = SyncMetaRepository.instance;
     final saved = meta.value(_serverKey);
@@ -141,7 +126,6 @@ class ApiService extends ChangeNotifier {
     setBaseUrl(saved);
   }
 
-  /// Mengganti sekaligus menyimpan alamat server.
   Future<void> saveBaseUrl(String url) async {
     setBaseUrl(url);
     final meta = SyncMetaRepository.instance;
@@ -167,11 +151,9 @@ class ApiService extends ChangeNotifier {
 
   Uri _uri(String path) => Uri.parse('$_baseUrl$path');
 
-  /// Mengubah URL relatif server (`/uploads/x.jpg`) menjadi URL absolut.
   String absoluteUrl(String pathOrUrl) =>
       pathOrUrl.startsWith('http') ? pathOrUrl : '$_baseUrl$pathOrUrl';
 
-  /// Header untuk memuat foto server (`GET /uploads/:filename` wajib Bearer token).
   Map<String, String> get imageHeaders =>
       hasToken ? {'Authorization': 'Bearer $_token'} : const {};
 
@@ -180,7 +162,6 @@ class ApiService extends ChangeNotifier {
         if (auth && _token != null) 'Authorization': 'Bearer $_token',
       };
 
-  /// Mengecek apakah server REST API PoskoSync aktif (`GET /api/health`).
   Future<bool> checkHealth() async {
     try {
       final res = await _client.get(_uri('/api/health')).timeout(_timeout);
@@ -190,15 +171,11 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  /// Registrasi akun posko ke server (`POST /api/auth/register`).
-  /// Mengembalikan `true` jika tersimpan di server (atau sudah ada).
   Future<bool> registerAccount(PoskoAccount account) async {
     final code = await registerAccountStatus(account);
     return code == 201 || code == 200 || code == 409;
   }
 
-  /// Seperti [registerAccount] tetapi mengembalikan kode HTTP
-  /// (201 = terdaftar, 409 = nomor sudah dipakai di server, null = tidak terjangkau).
   Future<int?> registerAccountStatus(PoskoAccount account) async {
     try {
       final res = await _client
@@ -226,7 +203,6 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  /// Login ke server menggunakan nomor telepon & hash password (`POST /api/auth/login`).
   Future<bool> loginWithAccount(PoskoAccount account) async {
     try {
       final res = await _client
@@ -251,8 +227,6 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  /// Login ke server untuk akun yang belum ada di HP ini (mis. didaftarkan
-  /// di HP lain). Mengembalikan data akun dari server, atau `null` jika gagal.
   Future<Map<String, dynamic>?> loginRemote(
     String phone,
     String passwordHash,
@@ -275,8 +249,6 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  /// Memastikan klien memiliki Bearer token valid sebelum sinkronisasi.
-  /// Jika akun dibuat saat offline, otomatis mendaftarkannya ke server terlebih dahulu.
   Future<bool> ensureAuthenticated(PoskoAccount account) async {
     if (hasToken) return true;
     final loggedIn = await loginWithAccount(account);
@@ -286,7 +258,6 @@ class ApiService extends ChangeNotifier {
     return loginWithAccount(account);
   }
 
-  /// Memperbarui profil posko di server (`PUT /api/profile`).
   Future<bool> updateProfile(PoskoAccount account) async {
     if (!await ensureAuthenticated(account)) return false;
     try {
@@ -317,8 +288,6 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  /// Mengirim batch data lokal yang belum tersinkron ke server (`POST /api/sync`).
-  /// Server menerapkan anti-duplikasi berdasarkan `client_id` + `updated_at`.
   Future<ApiSyncResult> syncBatch({
     required PoskoAccount account,
     required List<Item> kebutuhan,
@@ -336,8 +305,6 @@ class ApiService extends ChangeNotifier {
     }
 
     try {
-      // Path foto lokal HP tidak berguna bagi server/perangkat lain: kirim null,
-      // yang dipakai adalah `photo_url` / `foto_url` hasil unggah.
       final payload = {
         'kebutuhan': kebutuhan
             .map((e) => {...e.toMap(), 'photo_path': null})
@@ -411,7 +378,6 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  /// Mengunggah foto lokal ke server (`POST /api/uploads`, multipart field `file`).
   Future<PhotoUploadResult> uploadPhoto(
     PoskoAccount account,
     String localPath,
@@ -476,8 +442,6 @@ class ApiService extends ChangeNotifier {
     }
   }
 
-  /// Menarik perubahan server sejak [since] (`GET /api/sync?since=`), termasuk
-  /// data bertanda `deleted_at`. [since] adalah `server_time` pull sebelumnya.
   Future<ApiPullResult> pullChanges({
     required PoskoAccount account,
     required int since,

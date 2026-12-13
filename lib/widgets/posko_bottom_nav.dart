@@ -23,7 +23,6 @@ class _NavTab {
 class PoskoBottomNav extends StatelessWidget {
   const PoskoBottomNav({super.key, required this.currentIndex});
 
-  /// 0 Beranda, 1 Kebutuhan, 2 Antrean, 3 Distribusi, 4 Laporan.
   final int currentIndex;
 
   static const _tabs = [

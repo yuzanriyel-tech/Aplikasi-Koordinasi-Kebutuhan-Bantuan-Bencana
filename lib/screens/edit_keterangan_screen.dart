@@ -33,8 +33,6 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
   void initState() {
     super.initState();
     _keteranganController.text = widget.laporan.keterangan;
-    // FR-24: koordinat GPS direkam ulang OTOMATIS saat laporan diperbarui.
-    // Tombol GPS tetap ada untuk mengulang bila posisi belum akurat.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _ambilGps(otomatis: true);
     });
@@ -56,7 +54,6 @@ class _EditKeteranganScreenState extends State<EditKeteranganScreen> {
         AppToast.show(context, 'Koordinat GPS direkam ulang');
       }
     } catch (_) {
-      // Saat otomatis & GPS mati/izin ditolak: diam saja, pakai koordinat lama.
       if (!mounted || otomatis) return;
       AppToast.show(
         context,

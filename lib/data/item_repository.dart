@@ -7,7 +7,6 @@ import '../models/item.dart';
 import 'posko_database.dart';
 import 'sync_meta_repository.dart';
 
-/// Repositori kebutuhan bantuan posko berbasis SQLite terpadu (Modul A, B, C, D).
 class ItemRepository extends ChangeNotifier {
   ItemRepository._();
   static final ItemRepository instance = ItemRepository._();
@@ -86,15 +85,13 @@ class ItemRepository extends ChangeNotifier {
     final db = await PoskoDatabase.instance.database;
     if (db == null) return;
 
-    // Data contoh (seed) hanya untuk test & tampilan awal versi lama.
-    // Di HP sungguhan dihapus agar tidak ada data palsu berstatus Terkirim.
     await db.delete(
       'kebutuhan',
       where: 'client_id LIKE ?',
       whereArgs: ['%-seed-%'],
     );
     final rows = await db.query('kebutuhan', orderBy: 'created_at DESC');
-    _items.clear(); // database kosong = belum ada data, tanpa data contoh
+    _items.clear();
     if (rows.isNotEmpty) {
       _items.addAll(rows.map(Item.fromMap));
     }
@@ -103,8 +100,6 @@ class ItemRepository extends ChangeNotifier {
 
   List<Item> get items => List.unmodifiable(_items);
 
-  /// Antrean offline (`pending` dan `failed`), diurutkan berdasarkan urgensi
-  /// tertinggi (Tinggi → Sedang → Rendah) lalu terbaru (Modul B — FR-11).
   List<Item> get pendingItems {
     final queued = _items.where((item) => item.needsSync).toList();
     queued.sort((a, b) {
@@ -116,7 +111,6 @@ class ItemRepository extends ChangeNotifier {
     return List.unmodifiable(queued);
   }
 
-  /// Daftar laporan kebutuhan yang sudah terkirim ke server (Modul D — FR-21).
   List<Item> get sentItems {
     final sent =
         _items.where((item) => item.syncStatus == SyncStatus.sent).toList();
@@ -155,9 +149,6 @@ class ItemRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Memperbarui data kebutuhan.
-  /// Secara default status dikembalikan ke `pending` agar disinkronkan ulang,
-  /// kecuali `preserveSyncStatus: true` (misalnya pembaruan keterangan di Modul D).
   void update(Item item, {bool preserveSyncStatus = false}) {
     final index = _items.indexWhere((e) => e.id == item.id);
     if (index == -1) return;
@@ -173,7 +164,6 @@ class ItemRepository extends ChangeNotifier {
   void remove(String id) {
     final index = _items.indexWhere((item) => item.id == id);
     if (index != -1) {
-      // Catat tombstone agar penghapusan ikut tersinkron ke server (soft delete).
       SyncMetaRepository.instance.addTombstone(
         SyncMetaRepository.entityKebutuhan,
         _items[index].clientId,
@@ -184,8 +174,6 @@ class ItemRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus seluruh data kebutuhan di HP (dipakai saat akun lain masuk
-  /// di HP ini, agar data antar-akun tidak tercampur — NFR-11).
   Future<void> clearLocal() async {
     _items.clear();
     notifyListeners();
@@ -194,12 +182,9 @@ class ItemRepository extends ChangeNotifier {
     await db.delete('kebutuhan');
   }
 
-  /// Kebutuhan dengan foto lokal yang belum diunggah ke server.
   List<Item> get itemsNeedingPhotoUpload =>
       _items.where((item) => item.needsPhotoUpload).toList(growable: false);
 
-  /// Menyimpan URL foto server tanpa mengubah `updatedAt`. Item yang sudah
-  /// `sent` dikembalikan ke `pending` agar `photo_url` ikut terkirim.
   void attachPhotoUrl(String clientId, String url) {
     final index = _items.indexWhere((e) => e.clientId == clientId);
     if (index == -1) return;
@@ -215,8 +200,6 @@ class ItemRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menandai item yang baru saja terkirim sebagai `sent`. Item yang diubah
-  /// pengguna selama pengiriman berlangsung (updatedAt berbeda) tetap antre.
   int markSynced(Iterable<Item> pushed) {
     var synced = 0;
     for (final sent in pushed) {
@@ -235,8 +218,6 @@ class ItemRepository extends ChangeNotifier {
     return synced;
   }
 
-  /// Menggabungkan perubahan dari `GET /api/sync` (last-write-wins berdasar
-  /// `updated_at`). Mengembalikan jumlah data lokal yang berubah.
   int mergeRemote(List<Map<String, dynamic>> rows) {
     var changed = 0;
     for (final row in rows) {
@@ -272,7 +253,6 @@ class ItemRepository extends ChangeNotifier {
         unawaited(_upsertItem(merged));
         changed++;
       } catch (_) {
-        // Baris server tidak valid: lewati tanpa menggagalkan seluruh pull.
       }
     }
     if (changed > 0) {
@@ -282,7 +262,6 @@ class ItemRepository extends ChangeNotifier {
     return changed;
   }
 
-  /// Menandai seluruh item `pending`/`failed` sebagai `sent` dan mengembalikan jumlahnya.
   int markAllSynced() {
     var synced = 0;
     for (var i = 0; i < _items.length; i++) {
@@ -299,7 +278,6 @@ class ItemRepository extends ChangeNotifier {
     return synced;
   }
 
-  /// Menandai seluruh item `pending` menjadi `failed` ketika pengiriman gagal (FR-17).
   int markPendingAsFailed() {
     var failed = 0;
     final now = DateTime.now();

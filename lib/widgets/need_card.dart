@@ -9,7 +9,6 @@ import 'app_photo.dart';
 import 'posko_widgets.dart';
 import 'status_widgets.dart';
 
-/// Kartu kebutuhan bantuan sesuai gaya .cd pada prototipe HTML dengan ukuran teks lebih besar.
 class NeedCard extends StatelessWidget {
   const NeedCard({
     super.key,
@@ -173,7 +172,6 @@ class NeedCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                     ],
-                    // Satu chip saja (warna + teks), tanpa teks ulang di sebelahnya.
                     UrgencyChip(item.urgency, showPrefix: true),
                   ],
                 ),

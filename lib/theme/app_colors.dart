@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  // Brand PoskoSync (sesuai prototipe HTML)
   static const primary = Color(0xFFF26A0D);
   static const primaryDark = Color(0xFFD9550A);
   static const primaryTint = Color(0xFFFFF0E3);
@@ -10,7 +9,6 @@ abstract final class AppColors {
   static const accent = Color(0xFF2E7D32);
   static const amber = Color(0xFFF26A0D);
 
-  // Surface & teks
   static const surface = Color(0xFFFFFFFF);
   static const mutedSurface = Color(0xFFFFF8F1);
   static const ink = Color(0xFF1F2937);
@@ -22,7 +20,6 @@ abstract final class AppColors {
   static const navInactive = Color(0xFF9CA3AF);
   static const optional = Color(0xFF9CA3AF);
 
-  // Garis & border
   static const border = Color(0xFFEEEEEE);
   static const borderWarm = Color(0xFFF1E3D6);
   static const borderStrong = Color(0xFFE5E7EB);
@@ -33,7 +30,6 @@ abstract final class AppColors {
   static const danger = Color(0xFFD32F2F);
   static const dangerTint = Color(0xFFFDECEC);
 
-  // Indikator urgensi (sesuai tag prototipe: latar #FFF0E3)
   static const urgencyHighBg = Color(0xFFFFF0E3);
   static const urgencyHighFg = Color(0xFFD32F2F);
   static const urgencyHighBorder = Color(0xFFF26A0D);
@@ -49,12 +45,10 @@ abstract final class AppColors {
   static const urgencyLowBorder = Color(0xFFF26A0D);
   static const urgencyLowFill = Color(0xFFF26A0D);
 
-  // Indikator status sinkronisasi
   static const syncPending = Color(0xFFD9550A);
   static const syncPendingText = Color(0xFFD9550A);
   static const syncSent = Color(0xFF2E7D32);
 
-  // Indikator status koneksi
   static const onlineBg = Color(0xFFF26A0D);
   static const onlineFg = Color(0xFFFFFFFF);
   static const offlineBg = Color(0xFFFFF0E3);

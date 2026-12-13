@@ -23,7 +23,6 @@ import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
 import '../widgets/satuan_field.dart';
 
-/// Form kebutuhan dengan kamera aktif untuk foto kondisi lapangan (Modul A — FR-06 s.d. FR-10).
 class RequirementFormScreen extends StatefulWidget {
   const RequirementFormScreen({super.key, this.item});
   final Item? item;
@@ -33,7 +32,7 @@ class RequirementFormScreen extends StatefulWidget {
 }
 
 class _RequirementFormScreenState extends State<RequirementFormScreen> {
-  static const _batasFotoBytes = 1024 * 1024; // NFR-13: maksimal 1 MB
+  static const _batasFotoBytes = 1024 * 1024;
 
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
@@ -105,7 +104,7 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
       if (!mounted) return;
       setState(() {
         _photoPath = file.path;
-        _photoUrl = null; // foto baru → perlu diunggah ulang
+        _photoUrl = null;
         _hasPhoto = true;
         _photoError = false;
       });
@@ -147,7 +146,6 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
     final existing = widget.item;
     final online = AppState.instance.isOnline;
 
-    // Jumlah kebutuhan tidak boleh lebih kecil dari bantuan yang sudah diterima.
     if (existing != null) {
       final diterima = PenerimaanRepository.instance
           .totalReceivedForKebutuhan(existing.clientId);
@@ -198,8 +196,6 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
       );
     }
 
-    // Notifikasi konfirmasi penyimpanan lokal (FR-10)
-    // Notifikasi tidak ditunggu: halaman langsung tertutup setelah simpan.
     unawaited(NotificationService.instance.showNeedSavedNotification(
       itemName: title,
       qtyUnit: '$quantity $unit',
@@ -208,7 +204,6 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
     if (online) {
       AppState.instance.syncNow();
     } else {
-      // Pengingat antrean offline (FR-15)
       unawaited(NotificationService.instance
           .showQueueReminderNotification(_repository.pendingCount));
     }
@@ -341,7 +336,6 @@ class _RequirementFormScreenState extends State<RequirementFormScreen> {
                 const SizedBox(height: 16),
                 const PoskoFieldLabel('Foto Kondisi Lapangan'),
                 const SizedBox(height: 4),
-                // FR-09: bukti bahwa kebutuhan ini nyata di lapangan.
                 const Text(
                   'Bukti kebutuhan di posko, mis. stok air habis atau pengungsi belum punya selimut.',
                   style: TextStyle(fontSize: 13, color: AppColors.muted),

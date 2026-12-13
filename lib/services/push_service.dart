@@ -12,37 +12,16 @@ import '../state/app_state.dart';
 import 'api_service.dart';
 import 'notification_service.dart';
 
-/// Handler pesan FCM saat aplikasi di background / tertutup.
-/// Aturan dokumentasi: fungsi top-level, bukan anonim, dan diberi @pragma.
-/// Berjalan di isolate terpisah, jadi tidak boleh mengubah UI. Notifikasinya
-/// sendiri sudah ditampilkan otomatis oleh sistem Android.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('[FCM] Pesan background diterima: ${message.messageId}');
   debugPrint('[FCM] Data: ${message.data}');
 }
 
-/// Push notification dari server lewat Firebase Cloud Messaging (FCM).
-///
-/// Pembagian notifikasi (keputusan tim):
-/// - ONLINE  -> FCM dari server: sinkronisasi berhasil (FR-20), perubahan
-///   riwayat laporan tersimpan di server (FR-25), kebutuhan urgensi tinggi
-///   sudah tercatat di server.
-/// - OFFLINE -> tetap notifikasi lokal [NotificationService]: FR-05, FR-10,
-///   FR-15, FR-30, dan sinkronisasi gagal.
-///
-/// Firebase hanya dipakai untuk notifikasi; data tetap di SQLite & server mandiri.
-///
-/// Payload `type` yang dikenali:
-///   sync       -> Log Sinkronisasi (Modul C)
-///   riwayat    -> Riwayat Laporan (Modul D)
-///   penerimaan -> Penerimaan Bantuan (Modul D)
-///   antrean    -> Antrean (Modul B)
 class PushService {
   PushService._();
   static final PushService instance = PushService._();
 
-  /// Dipasang di MaterialApp agar bisa pindah layar tanpa BuildContext.
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
 
@@ -55,17 +34,13 @@ class PushService {
 
   static const Duration _timeout = Duration(seconds: 6);
 
-  // Getter (bukan field) agar Firebase tidak disentuh saat widget test.
   FirebaseMessaging get _messaging => FirebaseMessaging.instance;
 
-  /// Firebase Installation ID (FID) perangkat.
   final ValueNotifier<String?> installationId = ValueNotifier<String?>(null);
 
-  /// Status izin notifikasi dari pengguna.
   final ValueNotifier<AuthorizationStatus?> authorizationStatus =
       ValueNotifier<AuthorizationStatus?>(null);
 
-  /// `true` jika FID sudah tersimpan di server untuk akun yang sedang login.
   final ValueNotifier<bool> serverLinked = ValueNotifier<bool>(false);
 
   StreamSubscription<String>? _registrationSubscription;
@@ -78,9 +53,6 @@ class PushService {
   String? _lastPhone;
   String? _pendingRoute;
 
-  /// `true` jika server sudah pasti akan mengirim notifikasi FCM ke HP ini.
-  /// Dipakai Modul C agar notifikasi sinkronisasi berhasil tidak muncul dua kali
-  /// (lokal + FCM). Jika `false`, notifikasi lokal tetap dipakai sebagai cadangan.
   static const pushReadyKey = 'push_ready_for';
   static String pushReadyValue(String phone, String server) => '$phone|$server';
 
@@ -95,7 +67,6 @@ class PushService {
     if (_initialized) return;
     _initialized = true;
 
-    // Notifikasi lokal hasil pesan foreground: saat ditekan, buka tujuan.
     NotificationService.instance.onTap = _openType;
 
     _lastPhone = AuthRepository.instance.currentPhone;
@@ -105,16 +76,14 @@ class PushService {
 
     try {
       await _requestPermission();
-      _listenRegistration(); // HARUS sebelum register()
+      _listenRegistration();
       await _messaging.register();
       _listenMessages();
 
-      // Setelah frame pertama, saat navigator sudah ada.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_handleInitialMessage());
       });
     } catch (e) {
-      // Aplikasi tetap jalan walau FCM gagal / tanpa Google Play services (NFR-12).
       debugPrint('[FCM] Gagal inisialisasi: $e');
     }
   }
@@ -130,17 +99,13 @@ class PushService {
       (String id) {
         installationId.value = id;
         debugPrint('[FCM] Firebase Installation ID: $id');
-        unawaited(_linkDevice()); // FID baru/berubah -> kirim ke server
+        unawaited(_linkDevice());
       },
       onError: (Object error) {
         debugPrint('[FCM] Gagal registrasi ke FCM: $error');
       },
     );
   }
-
-  // ---------------------------------------------------------------------------
-  // Hubungan perangkat <-> server (POST/DELETE /api/fcm/token)
-  // ---------------------------------------------------------------------------
 
   void _onAuthChanged() {
     final phone = AuthRepository.instance.currentPhone;
@@ -149,15 +114,13 @@ class PushService {
     _lastPhone = phone;
 
     if (phone == null) {
-      unawaited(_unlinkDevice()); // logout
+      unawaited(_unlinkDevice());
       return;
     }
-    unawaited(_linkDevice()); // login / nomor telepon diganti
+    unawaited(_linkDevice());
     if (wasLoggedOut) openPendingRoute();
   }
 
-  /// Alamat server diganti (Log Sinkronisasi → Ubah): daftarkan ulang HP ini
-  /// ke server baru agar notifikasi FCM tetap sampai.
   void _onServerChanged() {
     if (_linkedServer == ApiService.instance.baseUrl) return;
     _linkedFid = null;
@@ -168,7 +131,6 @@ class PushService {
   }
 
   void _onNetworkChanged() {
-    // Login saat offline -> coba hubungkan lagi begitu online.
     if (AppState.instance.isOnline && !serverPushReady) {
       unawaited(_linkDevice());
     }
@@ -201,8 +163,6 @@ class PushService {
         _linkedPhone = account.phone;
         _linkedServer = api.baseUrl;
         serverLinked.value = true;
-        // Diingat di SQLite agar sinkron latar belakang (aplikasi tertutup)
-        // tahu server akan mengirim notifikasi FCM -> tidak dobel lokal.
         unawaited(SyncMetaRepository.instance.setValue(
           pushReadyKey,
           _serverPushEnabled ? pushReadyValue(account.phone, api.baseUrl) : '',
@@ -237,13 +197,7 @@ class PushService {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Pesan masuk & navigasi
-  // ---------------------------------------------------------------------------
-
   void _listenMessages() {
-    // Foreground: sistem tidak menampilkan notifikasi otomatis,
-    // jadi ditampilkan lewat notifikasi lokal yang sudah ada.
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint('[FCM] Pesan foreground: ${message.messageId}');
       debugPrint('[FCM] Data pesan: ${message.data}');
@@ -255,11 +209,9 @@ class PushService {
       ));
     });
 
-    // Background: notifikasi ditekan.
     FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageTap);
   }
 
-  /// Terminated: aplikasi dibuka dari notifikasi saat tertutup.
   Future<void> _handleInitialMessage() async {
     final RemoteMessage? initialMessage = await _messaging.getInitialMessage();
     if (initialMessage != null) {
@@ -270,7 +222,6 @@ class PushService {
   void _handleMessageTap(RemoteMessage message) =>
       _openType(message.data['type'] as String?);
 
-  /// Membuka halaman sesuai `type`. Jika belum login, ditunda sampai login.
   void _openType(String? type) {
     final route = _routeByType[type];
     if (route == null) {
@@ -285,8 +236,6 @@ class PushService {
     _openOverHome(route);
   }
 
-  /// Susun ulang tumpukan halaman menjadi Beranda -> tujuan, agar tombol
-  /// kembali selalu berakhir di Beranda (bukan splash/login).
   void _openOverHome(String route) {
     final nav = navigatorKey.currentState;
     if (nav == null) return;
@@ -294,12 +243,10 @@ class PushService {
     if (route != AppRoutes.home) nav.pushNamed(route);
   }
 
-  /// Membuka tujuan notifikasi yang ditekan sebelum login.
   void openPendingRoute() {
     final route = _pendingRoute;
     if (route == null) return;
     _pendingRoute = null;
-    // Tunggu login_screen selesai pindah ke Beranda.
     WidgetsBinding.instance.addPostFrameCallback((_) => _openOverHome(route));
   }
 

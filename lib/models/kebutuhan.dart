@@ -1,4 +1,3 @@
-/// Tingkat urgensi kebutuhan bantuan.
 enum Urgensi {
   rendah('Rendah'),
   sedang('Sedang'),
@@ -8,7 +7,6 @@ enum Urgensi {
   const Urgensi(this.label);
 }
 
-/// Status sinkronisasi data ke server.
 enum StatusSinkron {
   pending('Pending'),
   terkirim('Terkirim'),
@@ -18,9 +16,8 @@ enum StatusSinkron {
   const StatusSinkron(this.label);
 }
 
-/// Satu data kebutuhan bantuan (Modul A: FR-06 sampai FR-08).
 class Kebutuhan {
-  final String id; // ID unik, dibuat di perangkat (mencegah data ganda)
+  final String id;
   final String jenisBarang;
   final int jumlah;
   final String satuan;
@@ -42,7 +39,6 @@ class Kebutuhan {
     required this.statusSinkron,
   });
 
-  /// Salin data dengan sebagian isi diganti (id dan waktu dibuat tetap).
   Kebutuhan copyWith({
     String? jenisBarang,
     int? jumlah,
@@ -66,10 +62,8 @@ class Kebutuhan {
   }
 }
 
-/// Aksi yang dilakukan user di form.
 enum AksiForm { tambah, ubah, hapus }
 
-/// Hasil yang DIKEMBALIKAN form ke layar daftar.
 class HasilForm {
   final AksiForm aksi;
   final Kebutuhan data;

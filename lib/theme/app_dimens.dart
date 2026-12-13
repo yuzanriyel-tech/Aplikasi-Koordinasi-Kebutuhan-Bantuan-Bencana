@@ -1,4 +1,3 @@
-/// Ukuran komponen PoskoSync (proporsional dan nyaman dibaca di layar HP)
 abstract final class AppDimens {
   static const double screenPadding = 20;
   static const double fieldHeight = 52;

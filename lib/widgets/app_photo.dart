@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 
-/// Menampilkan foto: file lokal bila masih ada di HP, jika tidak memakai URL
-/// server (`/uploads/...`, dimuat dengan Bearer token), jika tidak ada → [fallback].
 class AppPhoto extends StatelessWidget {
   const AppPhoto({
     super.key,

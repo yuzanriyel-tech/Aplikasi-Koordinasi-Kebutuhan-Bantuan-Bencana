@@ -24,9 +24,6 @@ enum _QueueFilter {
   final String label;
 }
 
-/// Halaman Antrean Sinkronisasi (Modul B — FR-11 s.d. FR-15).
-/// Menampilkan data pending/gagal yang diurutkan berdasarkan prioritas urgensi,
-/// filter antrean, koordinat + tombol eksplisit Perbarui GPS, serta akses Log Sinkronisasi.
 class QueueScreen extends StatefulWidget {
   const QueueScreen({super.key});
 
@@ -115,8 +112,6 @@ class _QueueScreenState extends State<QueueScreen> {
             final filtered = _applyFilter(allPending);
             final online = AppState.instance.isOnline;
             final syncing = AppState.instance.isSyncing;
-            // Kirim berjalan otomatis; tombol hanya untuk coba ulang data
-            // yang GAGAL (FR-17), bukan tombol kirim biasa.
             final failed = ItemRepository.instance.failedCount;
             final canRetry = online && failed > 0 && !syncing;
 
@@ -203,7 +198,6 @@ class _QueueScreenState extends State<QueueScreen> {
                 if (canRetry) ...[
                   const SizedBox(height: 16),
                   PoskoPrimaryButton(
-                    // FR-17: opsi coba ulang saat ada data yang gagal terkirim.
                     label: 'Coba Kirim Ulang Sekarang',
                     onPressed: () async {
                       final ok = await AppState.instance.syncNow();

@@ -17,9 +17,6 @@ import '../widgets/posko_dialog.dart';
 import '../widgets/posko_widgets.dart';
 import 'receive_aid_form_screen.dart';
 
-/// Halaman khusus Penerimaan Bantuan (Modul D — FR-25).
-/// Menampilkan daftar kebutuhan terkirim untuk dikonfirmasi penerimaannya
-/// serta riwayat bantuan masuk yang otomatis menambah Rekap Stok Posko.
 class PenerimaanBantuanScreen extends StatelessWidget {
   const PenerimaanBantuanScreen({super.key});
 
@@ -46,8 +43,6 @@ class PenerimaanBantuanScreen extends StatelessWidget {
     BuildContext context,
     PenerimaanBantuan p,
   ) async {
-    // Cegah stok tidak masuk akal (NFR-06): penerimaan tidak boleh dihapus
-    // jika barangnya sudah disalurkan lebih dari sisa penerimaan lain.
     final key = DistributionRepository.stockKey(p.jenisBarang, p.satuan);
     StokBarang? stok;
     for (final b in DistributionRepository.instance.stok) {
@@ -86,7 +81,6 @@ class PenerimaanBantuanScreen extends StatelessWidget {
       appBar: PoskoAppBar(
         title: 'Penerimaan Bantuan',
         showBack: true,
-        // Rekap Stok dibuka lewat kartu ringkasan di bawah (satu pintu saja).
       ),
       body: SafeArea(
         child: ListenableBuilder(
@@ -96,9 +90,6 @@ class PenerimaanBantuanScreen extends StatelessWidget {
           ]),
           builder: (context, _) {
             final penerimaan = PenerimaanRepository.instance.items;
-            // Hanya kebutuhan terkirim yang bantuannya BELUM diterima penuh.
-            // Setelah diterima penuh, kebutuhan hilang dari daftar ini dan
-            // tercatat di "Riwayat bantuan diterima".
             final sentNeeds = ItemRepository.instance.sentItems
                 .where((item) => _sisa(item) > 0)
                 .toList(growable: false);
@@ -111,8 +102,6 @@ class PenerimaanBantuanScreen extends StatelessWidget {
                 92,
               ),
               children: [
-                // Penjelas alur (bukan tombol): jumlah penerimaan sudah
-                // terlihat di daftar bawah, Rekap Stok dibuka dari Distribusi.
                 const PoskoBanner(
                   icon: Icons.move_to_inbox_rounded,
                   title: 'Bantuan masuk menambah stok',
@@ -179,7 +168,6 @@ class PenerimaanBantuanScreen extends StatelessWidget {
     );
   }
 
-  /// Jumlah yang belum diterima dari sebuah kebutuhan (tidak pernah negatif).
   static int _sisa(Item item) {
     final received = PenerimaanRepository.instance
         .totalReceivedForKebutuhan(item.clientId);

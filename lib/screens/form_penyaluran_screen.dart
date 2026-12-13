@@ -27,7 +27,7 @@ class FormPenyaluranScreen extends StatefulWidget {
 }
 
 class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
-  static const _batasFotoBytes = 1024 * 1024; // NFR-13: maksimal 1 MB
+  static const _batasFotoBytes = 1024 * 1024;
 
   final _formKey = GlobalKey<FormState>();
   final _namaCtrl = TextEditingController();
@@ -47,8 +47,6 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
   bool get _adaFoto =>
       _fotoPath != null || _fotoUrl != null || _simulasiFoto;
 
-  /// Daftar nama jenis barang unik dari stok posko (tanpa duplikat nama
-  /// meskipun satu barang punya beberapa satuan, mis. Air Mineral botol & dus).
   List<String> get _daftarJenisBarang {
     final seen = <String>{};
     final result = <String>[];
@@ -67,7 +65,6 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     return result;
   }
 
-  /// Daftar satuan yang tersedia di stok untuk `_jenisBarang` yang dipilih.
   List<String> get _satuanTersediaUntukBarang {
     if (_jenisBarang == null) return const [];
     final key = _jenisBarang!.trim().toLowerCase();
@@ -84,9 +81,6 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     return result;
   }
 
-  /// Opsi dropdown Satuan: hanya satuan yang benar-benar ada di stok masuk.
-  /// - Jika Jenis Barang belum dipilih: seluruh satuan unik dari stok posko.
-  /// - Jika Jenis Barang sudah dipilih: khusus satuan milik barang tersebut.
   List<String> get _opsiSatuan {
     final seen = <String>{};
     final list = <String>[];
@@ -112,7 +106,6 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
     return list;
   }
 
-  /// Stok yang cocok dengan pasangan `(_jenisBarang, _satuan)`.
   StokBarang? get _stokTerpilih {
     if (_jenisBarang == null || _satuan == null) return null;
     final namaKey = _jenisBarang!.trim().toLowerCase();
@@ -225,7 +218,7 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
       if (!mounted) return;
       setState(() {
         _fotoPath = file.path;
-        _fotoUrl = null; // foto baru → perlu diunggah ulang
+        _fotoUrl = null;
         _fotoError = !_adaFoto;
       });
     } on PlatformException {
@@ -253,7 +246,6 @@ class _FormPenyaluranScreenState extends State<FormPenyaluranScreen> {
       final angka = int.tryParse(_jumlahCtrl.text.trim());
       final stok = _stokTerpilih;
       if (stok != null && angka != null && angka > _tersedia(stok)) {
-        // FR-31: notifikasi lokal peringatan kritis jika melebihi sisa stok
         await NotificationService.instance.showCriticalStockAlert(
           itemName: stok.nama,
           requested: angka,

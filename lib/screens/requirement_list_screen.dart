@@ -22,7 +22,6 @@ enum _NeedFilter {
   final String label;
 }
 
-/// Daftar kebutuhan: filter, kartu kebutuhan, tombol + Tambah, & bottom nav.
 class RequirementListScreen extends StatefulWidget {
   const RequirementListScreen({super.key});
 
@@ -152,9 +151,6 @@ class _RequirementListScreenState extends State<RequirementListScreen> {
                   return NeedCard(
                     item: item,
                     onTap: () => RiwayatLaporanPage.bukaDetail(context, item),
-                    // Semua kebutuhan tetap bisa diedit penuh (jenis, jumlah,
-                    // satuan, urgensi, foto) bila ada salah input/perubahan.
-                    // Data terkirim yang diedit kembali Pending & tersinkron ulang.
                     onEdit: () => Navigator.pushNamed(
                       context,
                       AppRoutes.requirementEdit,

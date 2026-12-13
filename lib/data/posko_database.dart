@@ -4,17 +4,6 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart'
     show databaseFactoryFfiWebNoWebWorker;
 
-/// Database SQLite terpadu PoskoSync (single source of truth offline-first).
-///
-/// Menyimpan 5 tabel sesuai PRD v2.0:
-/// - `accounts`: akun & profil posko (password disimpan sebagai hash SHA-256)
-/// - `kebutuhan`: kebutuhan bantuan posko (Modul A, B, C, D)
-/// - `penerimaan_bantuan`: bantuan yang diterima posko (Modul D → menambah stok Modul E)
-/// - `penyaluran_bantuan`: distribusi bantuan ke pengungsi (Modul E → mengurangi stok)
-/// - `sync_logs`: riwayat aktivitas sinkronisasi otomatis & manual (Modul C)
-///
-/// Jika berjalan pada lingkungan unit/widget test tanpa native plugin sqflite,
-/// [database] mengembalikan `null` sehingga repositori tetap bekerja aman di memori.
 class PoskoDatabase {
   PoskoDatabase._();
   static final PoskoDatabase instance = PoskoDatabase._();
@@ -138,7 +127,6 @@ class PoskoDatabase {
     await _createSyncTables(db);
   }
 
-  /// Migrasi v1 → v2: kolom URL foto server + tabel tombstone & metadata pull sync.
   static Future<void> _onUpgrade(
       Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
@@ -150,7 +138,6 @@ class PoskoDatabase {
   }
 
   static Future<void> _createSyncTables(Database db) async {
-    // Antrean penghapusan (soft delete) yang belum dikirim ke server.
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sync_tombstones (
         entity TEXT NOT NULL,
@@ -160,7 +147,6 @@ class PoskoDatabase {
       )
     ''');
 
-    // Metadata sinkronisasi, mis. `last_pull_at:<phone>` (server_time pull terakhir).
     await db.execute('''
       CREATE TABLE IF NOT EXISTS sync_meta (
         key TEXT PRIMARY KEY,

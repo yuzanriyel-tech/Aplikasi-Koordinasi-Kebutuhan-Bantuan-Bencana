@@ -6,8 +6,6 @@ import '../services/push_service.dart';
 import '../theme/app_colors.dart';
 import 'app_toast.dart';
 
-/// Menampilkan status izin notifikasi dan Firebase Installation ID (FID)
-/// perangkat. FID disalin ke Firebase console untuk mengirim pesan uji.
 class PushDeviceCard extends StatelessWidget {
   const PushDeviceCard({super.key});
 

@@ -1,4 +1,3 @@
-/// Tingkat urgensi kebutuhan bantuan.
 enum Urgency {
   rendah('Rendah', 1),
   sedang('Sedang', 2),
@@ -7,7 +6,6 @@ enum Urgency {
   const Urgency(this.label, this.priorityRank);
   final String label;
 
-  /// Semakin besar semakin tinggi prioritasnya (Tinggi=3, Sedang=2, Rendah=1).
   final int priorityRank;
 
   static Urgency fromName(String? value) {
@@ -22,7 +20,6 @@ enum Urgency {
   }
 }
 
-/// Status sinkronisasi sebuah data ke server.
 enum SyncStatus {
   pending('Menunggu'),
   sent('Terkirim'),
@@ -48,9 +45,8 @@ enum SyncStatus {
 class Item {
   final String id;
 
-  /// Identitas unik klien untuk mencegah duplikasi data saat sinkronisasi ulang.
   final String clientId;
-  final String title; // jenis barang
+  final String title;
   final int quantity;
   final String unit;
   final Urgency urgency;
@@ -58,7 +54,6 @@ class Item {
   final bool hasPhoto;
   final String? photoPath;
 
-  /// URL foto di server (`/uploads/...`) setelah berhasil diunggah atau ditarik dari server.
   final String? photoUrl;
   final double latitude;
   final double longitude;
@@ -100,7 +95,6 @@ class Item {
 
   bool get hasAnyPhoto => hasLocalPhoto || hasRemotePhoto;
 
-  /// Foto lokal yang belum pernah diunggah ke server.
   bool get needsPhotoUpload => hasLocalPhoto && !hasRemotePhoto;
 
   bool get needsSync =>
@@ -190,10 +184,6 @@ class Item {
     );
   }
 
-  /// Membentuk [Item] dari baris respons `GET /api/sync` (kolom server).
-  ///
-  /// Jalur foto lokal (`photo_path`) milik server diabaikan karena itu path di HP
-  /// perangkat lain; yang dipakai adalah `photo_url` dan, bila ada, path lokal [local].
   factory Item.fromServerMap(Map<String, dynamic> map, {Item? local}) {
     final createdMs = (map['created_at'] as num?)?.toInt() ?? 0;
     final updatedMs = (map['updated_at'] as num?)?.toInt() ?? createdMs;

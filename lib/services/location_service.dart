@@ -6,7 +6,6 @@ class LocationResult {
   final double? latitude;
   final double? longitude;
 
-  /// Pesan untuk pengguna bila lokasi gagal didapat (NFR-12).
   final String? message;
 
   const LocationResult({this.latitude, this.longitude, this.message});
@@ -14,8 +13,6 @@ class LocationResult {
   bool get hasLocation => latitude != null && longitude != null;
 }
 
-/// FR-04 & FR-14: mengambil koordinat GPS perangkat.
-/// Tidak pernah melempar error; kegagalan dikembalikan sebagai pesan.
 class LocationService {
   static Future<LocationResult> getCurrent() async {
     try {

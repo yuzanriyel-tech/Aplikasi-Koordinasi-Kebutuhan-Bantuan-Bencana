@@ -15,7 +15,6 @@ import '../widgets/state_view.dart';
 import 'riwayat_laporan_page.dart';
 import '../widgets/status_widgets.dart';
 
-/// Beranda: status koneksi, tombol Terima Bantuan, Profil & Keluar, dan kebutuhan terbaru.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -75,8 +74,6 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: AppColors.surface,
         appBar: PoskoAppBar(
           title: 'Beranda',
-          // Satu pintu per fungsi: Terima Bantuan lewat kartu di bawah,
-          // Keluar Akun ada di halaman Profil.
           actions: [
             IconButton(
               tooltip: 'Profil Posko',
@@ -133,8 +130,6 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             const ConnectionBanner(),
             const SizedBox(height: 14),
-            // Akses cepat Penerimaan Bantuan (Modul D): sumber penambahan stok,
-            // dibuat jelas agar tidak hanya berupa ikon kecil di bilah atas.
             PoskoBanner(
               icon: Icons.move_to_inbox_rounded,
               title: 'Catat Bantuan Masuk',
@@ -154,7 +149,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     color: AppColors.ink,
                   ),
                 ),
-                // "Lihat semua" dihapus: sama dengan menu Kebutuhan di bawah.
               ],
             ),
             const SizedBox(height: 12),

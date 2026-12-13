@@ -11,8 +11,6 @@ import '../services/api_service.dart';
 import 'local_data_owner.dart';
 import 'posko_database.dart';
 
-/// Repositori autentikasi & profil posko (Modul Dasar — FR-01 s.d. FR-05).
-/// Password disimpan sebagai hash SHA-256 di tabel `accounts` SQLite (NFR-08).
 class AuthRepository extends ChangeNotifier {
   AuthRepository._() {
     _accounts[_demoPhone] = _defaultDemoAccount();
@@ -89,7 +87,6 @@ class AuthRepository extends ChangeNotifier {
 
   bool isRegistered(String phone) => _accounts.containsKey(phone.trim());
 
-  // --- Sesi login tersimpan: tidak perlu login ulang tiap buka aplikasi ---
   static const _sessionKey = 'session_phone';
 
   Future<void> _restoreSession(Database db) async {
@@ -132,9 +129,6 @@ class AuthRepository extends ChangeNotifier {
     return true;
   }
 
-  /// Login lewat server untuk akun yang belum ada di HP ini (FR-02 di
-  /// perangkat kedua). Akun lalu disimpan di HP agar berikutnya bisa login
-  /// walau offline. Mengembalikan `false` jika server menolak/tidak terjangkau.
   Future<bool> loginOnline(String phone, String password) async {
     final cleanPhone = phone.trim();
     final hash = hashPassword(password);
@@ -197,9 +191,6 @@ class AuthRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Registrasi dengan cek ke server lebih dulu bila [online]
-  /// (mencegah nomor yang sudah terdaftar di HP lain didaftarkan ulang).
-  /// Mengembalikan `false` jika nomor sudah terdaftar di server.
   Future<bool> registerWithServerCheck({
     required String name,
     required String phone,
@@ -222,8 +213,6 @@ class AuthRepository extends ChangeNotifier {
     if (online) {
       final code = await ApiService.instance.registerAccountStatus(account);
       if (code == 409) return false;
-      // code null (server tidak terjangkau): tetap simpan lokal, didaftarkan
-      // otomatis ke server saat sinkronisasi berikutnya.
     } else {
       unawaited(ApiService.instance.registerAccount(account));
     }
@@ -233,8 +222,6 @@ class AuthRepository extends ChangeNotifier {
     return true;
   }
 
-  /// Memperbarui profil posko yang sedang login (FR-03).
-  /// Mengembalikan `false` jika nomor telepon baru sudah digunakan akun lain.
   bool updateProfile({
     required String name,
     required String poskoName,
@@ -260,7 +247,6 @@ class AuthRepository extends ChangeNotifier {
     if (cleanPhone != current.phone) {
       _accounts.remove(current.phone);
       unawaited(_deleteAccount(current.phone));
-      // Data lokal tetap milik akun ini meski nomornya berganti.
       unawaited(LocalDataOwner.renameOwner(current.phone, cleanPhone));
     }
     _accounts[cleanPhone] = updated;

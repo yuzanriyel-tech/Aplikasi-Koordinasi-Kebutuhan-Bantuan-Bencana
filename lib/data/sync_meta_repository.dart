@@ -5,7 +5,6 @@ import 'package:sqflite/sqflite.dart';
 
 import 'posko_database.dart';
 
-/// Penghapusan lokal yang belum dikirim ke server (tombstone / soft delete).
 class SyncTombstone {
   final String entity;
   final String clientId;
@@ -24,10 +23,6 @@ class SyncTombstone {
       };
 }
 
-/// Metadata pull sync: kursor `last_pull_at` per akun dan antrean tombstone.
-///
-/// Tombstone dicatat saat pengguna menghapus data di HP, lalu dikirim pada
-/// `POST /api/sync` (`deleted: {...}`) sehingga server menandai `deleted_at`.
 class SyncMetaRepository extends ChangeNotifier {
   SyncMetaRepository._();
   static final SyncMetaRepository instance = SyncMetaRepository._();
@@ -90,7 +85,6 @@ class SyncMetaRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus tombstone yang sudah diterima server (hanya yang ikut terkirim).
   void clearTombstones(Iterable<SyncTombstone> sent) {
     for (final tomb in sent) {
       _tombstones.removeWhere((t) =>
@@ -102,8 +96,6 @@ class SyncMetaRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menghapus tombstone yang belum terkirim & mereset kursor pull akun
-  /// [phone] agar seluruh datanya ditarik ulang dari server.
   Future<void> resetForAccount(String phone) async {
     _tombstones.clear();
     _lastPull.remove(_key(phone));
@@ -116,7 +108,6 @@ class SyncMetaRepository extends ChangeNotifier {
 
   static String _key(String phone) => 'last_pull_at:$phone';
 
-  /// Nilai pengaturan sederhana (mis. alamat server) yang tersimpan di SQLite.
   String? value(String key) => _values[key];
 
   Future<void> setValue(String key, String value) async {
@@ -130,7 +121,6 @@ class SyncMetaRepository extends ChangeNotifier {
     );
   }
 
-  /// Kursor pull terakhir (waktu server, ms) untuk akun [phone]; 0 = belum pernah.
   int lastPullAt(String phone) => _lastPull[_key(phone)] ?? 0;
 
   Future<void> setLastPullAt(String phone, int serverTimeMs) async {
