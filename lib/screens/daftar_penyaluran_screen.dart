@@ -81,7 +81,7 @@ class _DaftarPenyaluranScreenState extends State<DaftarPenyaluranScreen> {
     final stok = _distRepo.stok;
     if (stok.isEmpty) {
       _snack(
-        'Belum ada stok posko. Catat bantuan diterima melalui ikon Terima Bantuan di kanan atas.',
+        'Belum ada stok posko. Catat bantuan diterima melalui menu Catat Bantuan Masuk di Beranda.',
         isError: true,
       );
       return;
